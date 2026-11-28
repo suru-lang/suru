@@ -28,7 +28,7 @@ import (
 )
 
 // version はリリースのときに -ldflags "-X main.version=…" で書きかえる
-var version = "0.13.0"
+var version = "0.13.1"
 
 const usage = `使い方: kumu <命令> [オプション]
 

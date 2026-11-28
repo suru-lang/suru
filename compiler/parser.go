@@ -3782,8 +3782,40 @@ func runExpander(name, body string, mods []*Module, line Pos) string {
 	return ""
 }
 
+// SkipQuasi が true なら準クォートと導出を展開しない(文書を作るとき、#252)。展開の関数を動かさないので
+// clang が要らない。一番外の「以下は【道】です」と導出の行は除き、「x とは 以下の【SQL】です」は中身の文字列を x の
+// 本体にする(x は文書に出る)。展開の中だけで定義される名前は出ない(suru.py の _QUASI_SKIP と同じ)
+var SkipQuasi bool
+
+// skipQuasi は SkipQuasi のときの expandQuasi
+func skipQuasi(nodes []*LNode) []*LNode {
+	var out []*LNode
+	for _, n := range nodes {
+		if n.Line.Derive != nil {
+			continue
+		}
+		if !n.Line.HasQuasi {
+			n.Children = skipQuasi(n.Children)
+			out = append(out, n)
+			continue
+		}
+		toks := n.Line.Tokens
+		if len(toks) == 1 {
+			continue
+		}
+		line := n.Line.Number
+		body := append(append([]*Token{}, toks[:len(toks)-1]...), &Token{Kind: "STR", S: n.Line.Quasi, Line: line})
+		n.Line = &Line{Indent: n.Line.Indent, Tokens: body, Number: line, Closed: n.Line.Closed}
+		out = append(out, n)
+	}
+	return out
+}
+
 // expandQuasi は準クォートを、展開の関数が返した する のコードに置きかえる(suru.py の expand_quasi と同じ)
 func expandQuasi(nodes []*LNode, mods []*Module, depth int, top bool, ctx *ParseContext) []*LNode {
+	if SkipQuasi {
+		return skipQuasi(nodes)
+	}
 	var out []*LNode
 	for _, n := range nodes {
 		if n.Line.Derive != nil {

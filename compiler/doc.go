@@ -151,6 +151,10 @@ func DocumentFile(path string) (doc *DocFile, err error) {
 		return nil, rerr
 	}
 	source := string(b)
+	// 文書に要るのは定義と注釈だけなので、準クォートは展開しない(clang のない Read the Docs でも作れる、#252)
+	saved := SkipQuasi
+	SkipQuasi = true
+	defer func() { SkipQuasi = saved }()
 	c := NewParseContext(filepath.Dir(absPath(path)))
 	c.Path = filePath(path)
 	var program []Node

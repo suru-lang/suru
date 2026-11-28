@@ -1664,6 +1664,7 @@ suru --文書 --json lib/算術.suru           # 同じ中身を1ファイル1�
 3. **Markdown layout.** The file name as the title (`# 「算術」`), then the file description, then one `## 名前` section per name. Code is fenced with ` ```suru `, so Sphinx's MyST reads it too. `--json` gives JSON with `file`, `module`, `description` and `items` (`name`, `kind` (関数・値・型・性質), `line`, `signature`, `usage`, `description`, `examples`).
 4. **`--出力 フォルダ` writes files.** One `名前.md` per file (`名前.json` with `--json`). Without it, everything goes to standard output. A file that cannot be read (a syntax error, an imported file not found, …) is reported and skipped, and the exit code is 1.
 5. **The Python and Go versions give the same output.** `tests/test_doc.py` checks that both give the same Markdown and JSON for every file in `lib/`. `kumu 文書` and publishing on Read the Docs are in "kumu 文書 and Read the Docs".
+6. **Quasi-quotes are not expanded.** Documentation needs only the definitions and their comments, so `--文書` and `kumu 文書` do not run expansion or derive functions, and need no clang (on Read the Docs too). `x とは 以下の【JSON物】です` is still listed as `x`. Top-level `以下は【…】です` blocks and `… を 導出する` lines are skipped, so names made only by an expansion are not listed (#252).
 
 ### kumu 文書 and Read the Docs
 

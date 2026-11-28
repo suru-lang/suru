@@ -4,21 +4,13 @@
 
 Changes to Suru itself (`suru`, `suruc`, `suru-ls`, `kumu` and the bundled `lib/`). Versions before 0.7.0 are listed on [GitHub Releases](https://github.com/suru-lang/suru/releases). The VS Code extension has its own version.
 
-## Unreleased
+## 0.13.1
 
-### New
+### Fixed
 
-1. **Lint rules for hard-to-read code.** `長い行` (a line wider than 200 without string contents and comments; full-width characters count 2), `かっこが深い` (5 nested parentheses) and `無名関数の入れ子` (an anonymous function inside another), and `して入りの名前` (a defined name with 「して」 inside, like `足して二倍する`, which reads like two calls). The AI guide has a new section on naming. The bundled `lib/` was rewritten to pass them. A `… は 非公開とする` list continued on a deeper-indented line is now read as one list by the linter, and a line continued on the next one doesn't count as a sentence end for `丁寧語の混在` (README "Linter (「点検」, written in Suru)", #250).
+1. **`kumu 文書` works without clang.** A file using a quasi-quote such as 【JSON物】 made `kumu 文書` (and `suru --文書`, `suruc --文書`) run the expansion function, which needs clang, so the build failed on Read the Docs. Documentation no longer expands quasi-quotes or derives: `x とは 以下の【…】です` is listed as `x`, and names made only by an expansion are not listed. Projects that added `apt_packages: [clang]` to `.readthedocs.yaml` for this can remove it (README "API documentation (--文書)", #252).
 
-2. **`X だけ` for a one-element list.** `404 だけ` is the list with only 404, the same as `404 を 空 に 挿入する`. It can be used wherever a 「と」 list can and as a field value (README "Lists of one with だけ", #250).
-
-3. **【JSON物】: JSON objects one member per line.** `x とは 以下の【JSON物】です` with lines `「名前」 は 値` and an inner object under a line with nothing after `は`. Values of 数, 文字列, 真偽, JSON and lists become JSON by themselves through the new property `JSON化可能` (README "JSON objects one member per line (【JSON物】)", #250).
-
-4. **`suru --整える` tidies white space.** One space between words, no spaces at line ends, half-width indentation of the same width, at most two blank lines in a row. It checks that the tokens stay the same and leaves quasi-quotes alone. Also `suruc --整える`, `kumu 整える` and "Format Document" in VS Code (README "Tidying white space (suru --整える)", #250).
-
-### Changed
-
-1. **The first lint is faster.** The linter's binary is now built at `-O0`, which is about 5 seconds quicker and lints at about the same speed. `suru --点検` uses the bundled `suruc` (`suruc --点検`, new) to build it, so the first run in a cloud container went from about 18 seconds to about 3 seconds. Later runs use the cached binary as before (#250).
+The VS Code extension stays at 0.13.0 (suru-ls is unchanged).
 
 ## 0.13.0
 
@@ -27,6 +19,14 @@ Changes to Suru itself (`suru`, `suruc`, `suru-ls`, `kumu` and the bundled `lib/
 1. **Field types can be written in parentheses.** `品 とは 番号 （数） と 名前 （文字列） の 組` is the same type as `番号 は 数 で 名前 は 文字列 の 組`. Mixing the two forms in one type is an error. The final `の組` of a type definition may be written without a space ("Field types in parentheses" in README.md, #242).
 2. **Choose the files for `kumu 文書`.** `文書 とは 「rclsuru.suru」 と 「型/」` in 組.suru lists the files and folders to document (folders with their subfolders, written to `docs/api/型/…md`), and `文書から除く` leaves files out. The scaffold's `index.md` uses `api/**`, and `.readthedocs.yaml` notes that its kumu version is bumped together with CI (README "Choosing the files for kumu 文書", #235).
 3. **C structs as types.** `時間 とは 秒 は 符号付き64 で ナノ秒 は 符号なし32 の C構造体` declares a record whose field types are C types (README "C structs as types", #241 stage 1). They can be passed to and returned from external functions by value (`T add_time(T a, T b)`), in the interpreter and in both compilers (#241 stages 2 and 3).
+4. **Lint rules for hard-to-read code.** `長い行` (a line wider than 200 without string contents and comments; full-width characters count 2), `かっこが深い` (5 nested parentheses) and `無名関数の入れ子` (an anonymous function inside another), and `して入りの名前` (a defined name with 「して」 inside, like `足して二倍する`, which reads like two calls). The AI guide has a new section on naming. The bundled `lib/` was rewritten to pass them. A `… は 非公開とする` list continued on a deeper-indented line is now read as one list by the linter, and a line continued on the next one doesn't count as a sentence end for `丁寧語の混在` (README "Linter (「点検」, written in Suru)", #250).
+5. **`X だけ` for a one-element list.** `404 だけ` is the list with only 404, the same as `404 を 空 に 挿入する`. It can be used wherever a 「と」 list can and as a field value (README "Lists of one with だけ", #250).
+6. **【JSON物】: JSON objects one member per line.** `x とは 以下の【JSON物】です` with lines `「名前」 は 値` and an inner object under a line with nothing after `は`. Values of 数, 文字列, 真偽, JSON and lists become JSON by themselves through the new property `JSON化可能` (README "JSON objects one member per line (【JSON物】)", #250).
+7. **`suru --整える` tidies white space.** One space between words, no spaces at line ends, half-width indentation of the same width, at most two blank lines in a row. It checks that the tokens stay the same and leaves quasi-quotes alone. Also `suruc --整える`, `kumu 整える` and "Format Document" in VS Code (README "Tidying white space (suru --整える)", #250).
+
+### Changed
+
+1. **The first lint is faster.** The linter's binary is now built at `-O0`, which is about 5 seconds quicker and lints at about the same speed. `suru --点検` uses the bundled `suruc` (`suruc --点検`, new) to build it, so the first run in a cloud container went from about 18 seconds to about 3 seconds. Later runs use the cached binary as before (#250).
 
 ### Fixed
 

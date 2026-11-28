@@ -1658,6 +1658,7 @@ suru --文書 --json lib/算術.suru           # 同じ中身を1ファイル1�
 3. **Markdown の形。** 頭はファイルの名前の `# 「算術」`、その下にファイルの説明、名前ごとに `## 名前` の節です。コードは ` ```suru ` で囲むので、Sphinx の MyST でも読めます。`--json` は `file`・`module`・`description`・`items`(`name`・`kind`(関数・値・型・性質)・`line`・`signature`・`usage`・`description`・`examples`)の JSON です。
 4. **`--出力 フォルダ` でファイルに書く。** ファイルごとに `名前.md`(`--json` なら `名前.json`)を書きます。なければ全部を画面に出します。読めないファイル(構文のエラー、読み込むファイルが見つからないなど)はエラーを出して飛ばし、終了コードは 1 です。
 5. **Python 版と Go 版は同じものを出す。** `tests/test_doc.py` が、`lib/` の全部のファイルで両方の Markdown と JSON が同じかを確かめます。`kumu 文書` と Read the Docs への公開は「kumu 文書 と Read the Docs」にあります。
+6. **準クォートは展開しない。** 文書に要るのは定義と注釈だけなので、`--文書` と `kumu 文書` は展開の関数と導出の関数を動かさず、clang が要りません(Read the Docs でも)。`x とは 以下の【JSON物】です` の `x` は出ます。一番外の `以下は【…】です` のまとまりと `… を 導出する` の行は飛ばすので、展開でだけできる名前は出ません(#252)。
 
 ### kumu 文書 と Read the Docs
 
