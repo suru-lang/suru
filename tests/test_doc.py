@@ -233,3 +233,37 @@ def test_library_descriptions_are_in_english():
             if re.search(r"[ぁ-ゟ]", _outside_code(text)):
                 japanese.append(f"{path.stem}: {name}")
     assert japanese == []
+
+
+# 展開の関数がいつも失敗する(文書を作るときは動かさないので、文書は作れる)
+QUASI_LIB = """文字列 を 誤展開する は 文字列 の 成否
+本文 を 誤展開する とは 「動かしてはいけません」 の 失敗
+"""
+
+QUASI_SRC = """「誤」 を 読み込む
+
+# 設定の値
+設定 とは 以下の【誤】です
+  なんでも
+以上です
+
+以下は【誤】です
+  隠し とは 1
+以上です
+
+点 とは 横 は 数 で 縦 は 数 の 組
+点 は 【誤】 を 導出する
+
+# 数を2倍します
+n を 二倍する とは n * 2 です
+"""
+
+
+def test_document_does_not_expand_quasi_quotes(tmp_path):
+    """文書を作るときは準クォートと導出を展開しない(clang のない Read the Docs でも作れる、#252)。
+    「x とは 以下の【…】です」の x は文書に出て、展開の中だけの名前は出ない。compiler/doc_test.go と同じ例"""
+    (tmp_path / "誤.suru").write_text(QUASI_LIB, encoding="utf-8")
+    (tmp_path / "本.suru").write_text(QUASI_SRC, encoding="utf-8")
+    d = document_file(str(tmp_path / "本.suru"))
+    assert [(it["name"], it["description"]) for it in d["items"]] == [
+        ("設定", "設定の値"), ("点", ""), ("二倍する", "数を2倍します")]

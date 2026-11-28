@@ -147,3 +147,46 @@ func TestDocCommand(t *testing.T) {
 		t.Fatalf("JSON: %s %v", b, err)
 	}
 }
+
+// 文書を作るときは準クォートと導出を展開しない(clang のない Read the Docs でも作れる、#252)。
+// 「x とは 以下の【…】です」の x は文書に出て、展開の中だけの名前は出ない。tests/test_doc.py と同じ例
+func TestDocumentDoesNotExpandQuasiQuotes(t *testing.T) {
+	dir := t.TempDir()
+	lib := "文字列 を 誤展開する は 文字列 の 成否\n本文 を 誤展開する とは 「動かしてはいけません」 の 失敗\n"
+	src := `「誤」 を 読み込む
+
+# 設定の値
+設定 とは 以下の【誤】です
+  なんでも
+以上です
+
+以下は【誤】です
+  隠し とは 1
+以上です
+
+点 とは 横 は 数 で 縦 は 数 の 組
+点 は 【誤】 を 導出する
+
+# 数を2倍します
+n を 二倍する とは n * 2 です
+`
+	for name, text := range map[string]string{"誤.suru": lib, "本.suru": src} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := DocumentFile(filepath.Join(dir, "本.suru"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range d.Items {
+		got = append(got, it.Name+":"+it.Description)
+	}
+	if want := "設定:設定の値 点: 二倍する:数を2倍します"; strings.Join(got, " ") != want {
+		t.Errorf("項目 = %q, want %q", strings.Join(got, " "), want)
+	}
+	if SkipQuasi {
+		t.Error("SkipQuasi が戻っていません")
+	}
+}

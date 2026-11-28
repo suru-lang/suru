@@ -9,7 +9,7 @@
 """
 from __future__ import annotations
 
-__version__ = "0.13.0"
+__version__ = "0.13.1"
 
 import contextlib
 import re
@@ -3937,7 +3937,13 @@ def document_file(path: str) -> dict:
     with open(path, encoding="utf-8") as f:
         source = f.read()
     ctx = ParseContext(base_dir=os.path.dirname(os.path.abspath(path)), path=path)
-    program = parse_program(source, ctx)
+    # 文書に要るのは定義と注釈だけなので、準クォートは展開しない(clang のない Read the Docs でも作れる、#252)
+    global _QUASI_SKIP
+    saved, _QUASI_SKIP = _QUASI_SKIP, True
+    try:
+        program = parse_program(source, ctx)
+    finally:
+        _QUASI_SKIP = saved
     d = document(source, program, private_names(program))
     d["file"] = path
     d["module"] = os.path.basename(path)[: -len(".suru")] if path.endswith(".suru") else os.path.basename(path)
@@ -4371,9 +4377,36 @@ def quasi_result(name: str, fname: str, v: Any, line: int) -> str:
     raise SuruError(f"【{name}】の展開の関数「{fname}」は「文字列 の 成否」を返してください", line)
 
 
+# True なら準クォートと導出を展開しない(文書を作るとき、#252)。展開の関数を動かさない。一番外の「以下は【道】です」と
+# 導出の行は除き、「x とは 以下の【SQL】です」は中身の文字列を x の本体にする(x は文書に出る)。
+# 展開の中だけで定義される名前は出ない(Go 版の SkipQuasi と同じ)
+_QUASI_SKIP = False
+
+
+def _skip_quasi(nodes: list) -> list:
+    """_QUASI_SKIP のときの expand_quasi"""
+    out: list = []
+    for n in nodes:
+        if n.line.derive is not None:
+            continue
+        if n.line.quasi is None:
+            n.children = _skip_quasi(n.children)
+            out.append(n)
+            continue
+        toks = n.line.tokens
+        if len(toks) == 1:
+            continue
+        line = n.line.number
+        n.line = Line(n.line.indent, toks[:-1] + [Token("STR", n.line.quasi, line)], line, n.line.closed)
+        out.append(n)
+    return out
+
+
 def expand_quasi(nodes: list, modules: list, depth: int = 0, cache: dict | None = None, top: bool = True) -> list:
     """準クォートを、展開の関数が返した する のコードに置きかえる。一番外の「以下は【道】です」は文の並びに、
     「x とは 以下の【SQL】です」は x の式になる。展開したコードの中の準クォートも展開する"""
+    if _QUASI_SKIP:
+        return _skip_quasi(nodes)
     cache = {} if cache is None else cache
     out: list = []
     for n in nodes:
