@@ -73,6 +73,7 @@ c を 品表示する とは 「品 」 + （c から 「番号」 を 道引数
 | Repository | What it is | Suru |
 | --- | --- | --- |
 | [surl](https://github.com/suru-lang/surl) | a curl-like command for HTTP and HTTPS, built on http; install with `kumu 導入` | 0.12.0 |
+| [wareki](https://github.com/suru-lang/wareki) | a `date`-like command that answers in the Japanese calendar: the eras from 大化 (645), the sexagenary cycle, the old lunisolar calendar and rokuyō from 445 to 2200; also the library `「和暦」` ([API docs](https://suru-lang-wareki.readthedocs.io/en/latest/)); install with `kumu 導入` | 0.13.0 |
 | [ohanashi-ollama](https://github.com/suru-lang/ohanashi-ollama) | a web app for chatting with local LLMs through Ollama | see its README |
 
 ## Making your own
