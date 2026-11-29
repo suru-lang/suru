@@ -1506,7 +1506,7 @@ def target_windows() -> bool:
 # Windows 向けに作るとき、実行時ライブラリの rt_w_ の名前に付け替える外部の C の関数(#259)。Windows のこれらの関数は
 # 道や命令の文字をシステムのコードページで読むので、rt_w_fopen などで UTF-16 にして W の関数を呼ぶ(Go 版の windowsWide と同じ)
 WINDOWS_WIDE = {"fopen", "access", "unlink", "remove", "rename", "mkdir", "rmdir", "chdir", "opendir", "readdir", "closedir",
-                "getcwd", "getenv", "system", "popen", "mkstemp"}
+                "getcwd", "getenv", "system", "popen", "mkstemp", "stat"}
 
 
 def c_symbol(sym: str) -> str:

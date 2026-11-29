@@ -31,7 +31,7 @@ var windowsNoLibs = map[string]bool{"dl": true, "rt": true, "pthread": true}
 var windowsWide = map[string]bool{
 	"fopen": true, "access": true, "unlink": true, "remove": true, "rename": true, "mkdir": true, "rmdir": true,
 	"chdir": true, "opendir": true, "readdir": true, "closedir": true, "getcwd": true, "getenv": true,
-	"system": true, "popen": true, "mkstemp": true,
+	"system": true, "popen": true, "mkstemp": true, "stat": true,
 }
 
 // cSymbol は外部の関数を呼ぶときの C の名前(Windows 向けなら、道を扱うものは rt_w_ の名前)

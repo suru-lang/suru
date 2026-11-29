@@ -555,6 +555,9 @@ x を y で 累乗する とは 外部の「pow」
 | `道 を ファイル内のフォルダ確認する` | 真 if it is a folder (or a symbolic link to one) |
 | `道 を ファイル内の読取可能確認する` | 真 if it is readable |
 | `道 を ファイル内の実道取得する` | `有` of the absolute path with symbolic links and `..` resolved, or `無` if it doesn't exist (C's realpath) |
+| `道 を ファイル内のフォルダ一覧取得する` | The names in the folder (without `.` and `..`), sorted (C's readdir) |
+| `道 を ファイル内の情報取得する` | A `ファイル情報` record of `大きさ` (size in bytes) and `更新時刻` (modification time in seconds since 1970-01-01 UTC, like 「時間」) (C's stat) |
+| `道 を ファイル内の大きさ取得する`, `道 を ファイル内の更新時刻取得する` | Just the size, or just the modification time |
 | `道 を ファイル内の削除する`, `道 を ファイル内のフォルダ作成する` | 0 (delete, make a folder) |
 
 2. **Failures are runtime errors.** With messages like 「ファイル『a.txt』を開くのに失敗しました(No such file or directory)」, catchable with `試行する`. Paths (道) are relative to the current folder (not to the program's file).
@@ -1444,7 +1447,7 @@ Only `そうでなければ …` (and `ならば …`) lines may follow that `�
 ### Standard library on Windows
 
 1. **The standard library modules also work in Windows programs.** The `.suru` files in `lib/` can't be split by OS, so they keep calling the POSIX names (`realpath`, `uname`, `localtime_r`, `getentropy`, `dlopen`, `shm_open`, `mmap` and so on). On Windows the runtime library provides those names itself, built on the Windows API. `環境内のOS名取得する` returns 「Windows」.
-2. **What each module does on Windows.** 「ファイル」 handles UTF-8 paths and `実道取得する` returns a path separated by `/` (like `C:/Users/…`), with symbolic links resolved. 「時間」 reads the clock and the time zone offset. 「乱数」 uses `rand_s`. 「動的リンク」 uses `LoadLibrary` (a name like `kernel32.dll`). 「共有メモリ」 and 「固定領域」 map a file `suru-shm-<name>` in the temp folder, so other processes share it.
+2. **What each module does on Windows.** 「ファイル」 handles UTF-8 paths and `実道取得する` returns a path separated by `/` (like `C:/Users/…`), with symbolic links resolved, and the `更新時刻` of `情報取得する` is in whole seconds. 「時間」 reads the clock and the time zone offset. 「乱数」 uses `rand_s`. 「動的リンク」 uses `LoadLibrary` (a name like `kernel32.dll`). 「共有メモリ」 and 「固定領域」 map a file `suru-shm-<name>` in the temp folder, so other processes share it.
 3. **「プロセス」 uses cmd.exe.** Commands go to cmd.exe instead of `/bin/sh`. When arguments are given as a list, only those with spaces or symbols are quoted with `"…"`, and the exit code is returned as is. Temporary files go in `%TEMP%`. The output of other programs is in their own encoding (cmd's `echo` uses the console code page).
 4. **What isn't available yet gives a clear error.** `分岐する`, `子終了待機する` and `子実行する` (fork), 「セマフォ」, 「共有箱」 and 「読書ロック」 (System V semaphores), and 「シグナル」 say 「…は Windows ではまだ使えません」 ("not available on Windows yet") when called. Loading the module and linking still work.
 5. **`tests/test_windows.py` checks it.** It builds a program that uses files, time, environment, random numbers, dynamic linking, shared memory and processes, and runs it under wine. It also checks the error messages for semaphores, signals and fork.
