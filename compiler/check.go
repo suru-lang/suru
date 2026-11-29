@@ -530,6 +530,8 @@ type Checker struct {
 	uses   []Use
 	// 「した 中身」の失敗を返す先(一番内側が最後)
 	exits []*exitCtx
+	// 一番外で見つけた間違い(#262)
+	errors []*SuruError
 }
 
 // exitCtx は「した 中身」の失敗を返す先: kind は 関数(t は値の型)・手順(t は結果の型)・なし
@@ -611,19 +613,78 @@ func (c *Checker) checkProgram(program []Node) {
 			prims[b.Name] = &PrimRef{b.Name}
 		}
 	}
-	env := c.checkUnit(program, prims)
+	// 一番外の定義と文で見つけた間違いは、ここに集めて最後にまとめて出す(互いに関係しないものを一度に。#262)
+	c.errors = nil
+	env := c.checkUnitTop(program, prims, true)
 	for _, s := range program {
 		if _, ok := s.(*Define); ok || isTopLevelOnly(s) {
 			continue
 		}
 		c.line = firstLine(s)
-		c.infer(s, env)
-		c.solve(env)
+		c.attemptTop(func() {
+			c.infer(s, env)
+			c.solve(env)
+		})
 	}
-	c.solve(env)
+	c.attemptTop(func() { c.solve(env) })
+	if len(c.errors) > 0 {
+		panic(c.collected())
+	}
+}
+
+// maxErrors は型の検査で一度に出す間違いの数の上限(#262)
+const maxErrors = 20
+
+// attemptTop は f を行い、間違いがあれば覚えて true を返す。その間に足した型の条件は捨て(後の間違いの元にしないため)、
+// 途中で止まった「した 中身」の行き先などは戻す
+func (c *Checker) attemptTop(f func()) bool {
+	before := map[*Constraint]bool{}
+	for _, k := range c.pending {
+		before[k] = true
+	}
+	exits, mono := len(c.exits), c.monoNames
+	err := try(f)
+	if err == nil {
+		return false
+	}
+	c.exits, c.monoNames = c.exits[:exits], mono
+	var rest []*Constraint
+	for _, k := range c.pending {
+		if before[k] {
+			rest = append(rest, k)
+		}
+	}
+	c.pending = rest
+	c.noteError(err)
+	return true
+}
+
+// noteError は見つけた間違いを覚える。同じ行の同じ間違いは1つにし、多すぎるときは maxErrors で打ち切る
+func (c *Checker) noteError(err *SuruError) {
+	for _, e := range c.errors {
+		if e.Line == err.Line && e.Message == err.Message {
+			return
+		}
+	}
+	c.errors = append(c.errors, err)
+	if len(c.errors) >= maxErrors {
+		panic(c.collected())
+	}
+}
+
+// collected は集めた間違いの最初のものに、残りを Others として付けたもの
+func (c *Checker) collected() *SuruError {
+	first := c.errors[0]
+	first.Others = append([]*SuruError{}, c.errors[1:]...)
+	return first
 }
 
 func (c *Checker) checkUnit(program []Node, prims map[string]any) *TEnv {
+	return c.checkUnitTop(program, prims, false)
+}
+
+// checkUnitTop は checkUnit と同じ。top(調べるファイルそのもの)なら、間違いのあった定義を飛ばして続ける
+func (c *Checker) checkUnitTop(program []Node, prims map[string]any, top bool) *TEnv {
 	local := newTEnv(c.base)
 	for k, v := range prims {
 		local.set(k, v)
@@ -711,7 +772,7 @@ func (c *Checker) checkUnit(program []Node, prims map[string]any) *TEnv {
 		}
 	}
 	sigs := c.collectSigs(program, defs)
-	sc := c.inferDefs(defs, local, sigs)
+	sc := c.inferDefsTop(defs, local, sigs, top)
 	for name, v := range sc.vars {
 		if strings.HasPrefix(name, "\x00") {
 			c.base.set(name, v)
@@ -774,146 +835,167 @@ func (c *Checker) inst(v any, line Pos, name string) Type {
 }
 
 func (c *Checker) inferDefs(defs []*Define, env *TEnv, sigs map[string]*TypeSig) *TEnv {
+	return c.inferDefsTop(defs, env, sigs, false)
+}
+
+// inferDefsTop は inferDefs と同じ。top(調べるファイルそのものの一番外)なら、間違いのあった定義(互いに呼び合う組)は
+// どんな型にもなる名前にして続ける(使うところで同じ間違いを重ねて出さないため。#262)
+func (c *Checker) inferDefsTop(defs []*Define, env *TEnv, sigs map[string]*TypeSig, top bool) *TEnv {
 	scope := newTEnv(env)
 	for _, comp := range sccs(defs, c.aliases) {
-		mono := map[string]*TVar{}
-		savedMono := c.monoNames
-		c.monoNames = map[string]bool{}
-		for k := range savedMono {
-			c.monoNames[k] = true
+		if !top {
+			c.inferComp(comp, scope, sigs)
+			continue
 		}
-		for _, d := range comp {
-			mono[d.Name] = newTVar()
-			c.monoNames[d.Name] = true
-		}
-		inner := newTEnv(scope)
-		for k, v := range mono {
-			inner.set(k, v)
-		}
-		type decl struct {
-			t     Type
-			tvars *tvarMap
-		}
-		declared := map[string]decl{}
-		var declOrder []string
-		for _, d := range comp {
-			if sg, ok := sigs[d.Name]; ok {
-				t, tv := c.declaredType(sg)
-				declared[d.Name] = decl{t, tv}
-				declOrder = append(declOrder, d.Name)
+		if c.attemptTop(func() { c.inferComp(comp, scope, sigs) }) {
+			for _, d := range comp {
+				a := newTVar()
+				a.gen = true
+				scope.set(d.Name, &Scheme{[]*TVar{a}, a, nil})
 			}
 		}
-		for _, name := range declOrder {
-			if !sigs[name].HasParams {
-				c.unify(mono[name], declared[name].t)
-			}
-		}
-		type head struct {
-			local *TEnv
-			t     *TFun
-		}
-		heads := map[string]head{}
-		for _, d := range comp {
-			if d.IsFunction {
-				var want Type
-				if dt, ok := declared[d.Name]; ok {
-					want = dt.t
-				}
-				l, t := c.functionHead(d, inner, mono[d.Name], want)
-				heads[d.Name] = head{l, t}
-			}
-		}
-		for _, name := range declOrder {
-			if h, ok := heads[name]; ok {
-				c.applySig(sigs[name], declared[name].t.(*TFun), h.t)
-			}
-		}
-		for _, d := range comp {
-			c.line = d.Line
-			var hp *head
-			if h, ok := heads[d.Name]; ok {
-				hp = &h
-			}
-			var t Type
-			if hp != nil {
-				t = c.inferDefine(d, inner, hp.local, hp.t, sigs[d.Name])
-			} else {
-				t = c.inferDefine(d, inner, nil, nil, sigs[d.Name])
-			}
-			_, isDecl := declared[d.Name]
-			dd := d
-			if isDecl && !d.IsFunction {
-				c.unifyOr(mono[d.Name], t, d.Line, func(sa, sb string) string {
-					return "「" + displayName(dd.Name) + "」は" + sa + "と宣言されていますが、" + sb + "になっています"
-				})
-			} else {
-				c.unifyOr(mono[d.Name], t, d.Line, func(sa, sb string) string {
-					return "「" + displayName(dd.Name) + "」の型が合いません(" + sa + " と " + sb + ")"
-				})
-			}
-		}
-		c.solve(inner)
-		c.monoNames = savedMono
-		for _, name := range declOrder {
-			c.checkRigid(sigs[name], declared[name].tvars)
-		}
-		for _, d := range comp {
-			c.note(d.Line, d.Name, mono[d.Name], true)
-		}
-		outerFree := scope.freeVars()
-		taken := map[*Constraint]bool{}
-		for _, d := range comp {
-			t := mono[d.Name]
-			quantified := newVarSet()
-			for _, v := range ftv(t, nil).order {
-				if !outerFree.has(v) {
-					quantified.add(v)
-				}
-			}
-			var mine []*Constraint
-			for {
-				mine = nil
-				for _, k := range c.pending {
-					tv := k.typeVars()
-					for _, v := range tv.order {
-						if quantified.has(v) {
-							mine = append(mine, k)
-							break
-						}
-					}
-				}
-				more := newVarSet()
-				for _, k := range mine {
-					for _, v := range k.typeVars().order {
-						if !outerFree.has(v) && !quantified.has(v) {
-							more.add(v)
-						}
-					}
-				}
-				if more.len() == 0 {
-					break
-				}
-				for _, v := range more.order {
-					quantified.add(v)
-				}
-			}
-			for _, k := range mine {
-				taken[k] = true
-			}
-			for _, v := range quantified.order {
-				v.gen = true
-			}
-			scope.set(d.Name, &Scheme{append([]*TVar{}, quantified.order...), t, mine})
-		}
-		var rest []*Constraint
-		for _, k := range c.pending {
-			if !taken[k] {
-				rest = append(rest, k)
-			}
-		}
-		c.pending = rest
 	}
 	return scope
+}
+
+// inferComp は互いに呼び合う定義の組を推論して、scope に多相な型を付ける
+func (c *Checker) inferComp(comp []*Define, scope *TEnv, sigs map[string]*TypeSig) {
+	mono := map[string]*TVar{}
+	savedMono := c.monoNames
+	c.monoNames = map[string]bool{}
+	for k := range savedMono {
+		c.monoNames[k] = true
+	}
+	for _, d := range comp {
+		mono[d.Name] = newTVar()
+		c.monoNames[d.Name] = true
+	}
+	inner := newTEnv(scope)
+	for k, v := range mono {
+		inner.set(k, v)
+	}
+	type decl struct {
+		t     Type
+		tvars *tvarMap
+	}
+	declared := map[string]decl{}
+	var declOrder []string
+	for _, d := range comp {
+		if sg, ok := sigs[d.Name]; ok {
+			t, tv := c.declaredType(sg)
+			declared[d.Name] = decl{t, tv}
+			declOrder = append(declOrder, d.Name)
+		}
+	}
+	for _, name := range declOrder {
+		if !sigs[name].HasParams {
+			c.unify(mono[name], declared[name].t)
+		}
+	}
+	type head struct {
+		local *TEnv
+		t     *TFun
+	}
+	heads := map[string]head{}
+	for _, d := range comp {
+		if d.IsFunction {
+			var want Type
+			if dt, ok := declared[d.Name]; ok {
+				want = dt.t
+			}
+			l, t := c.functionHead(d, inner, mono[d.Name], want)
+			heads[d.Name] = head{l, t}
+		}
+	}
+	for _, name := range declOrder {
+		if h, ok := heads[name]; ok {
+			c.applySig(sigs[name], declared[name].t.(*TFun), h.t)
+		}
+	}
+	for _, d := range comp {
+		c.line = d.Line
+		var hp *head
+		if h, ok := heads[d.Name]; ok {
+			hp = &h
+		}
+		var t Type
+		if hp != nil {
+			t = c.inferDefine(d, inner, hp.local, hp.t, sigs[d.Name])
+		} else {
+			t = c.inferDefine(d, inner, nil, nil, sigs[d.Name])
+		}
+		_, isDecl := declared[d.Name]
+		dd := d
+		if isDecl && !d.IsFunction {
+			c.unifyOr(mono[d.Name], t, d.Line, func(sa, sb string) string {
+				return "「" + displayName(dd.Name) + "」は" + sa + "と宣言されていますが、" + sb + "になっています"
+			})
+		} else {
+			c.unifyOr(mono[d.Name], t, d.Line, func(sa, sb string) string {
+				return "「" + displayName(dd.Name) + "」の型が合いません(" + sa + " と " + sb + ")"
+			})
+		}
+	}
+	c.solve(inner)
+	c.monoNames = savedMono
+	for _, name := range declOrder {
+		c.checkRigid(sigs[name], declared[name].tvars)
+	}
+	for _, d := range comp {
+		c.note(d.Line, d.Name, mono[d.Name], true)
+	}
+	outerFree := scope.freeVars()
+	taken := map[*Constraint]bool{}
+	for _, d := range comp {
+		t := mono[d.Name]
+		quantified := newVarSet()
+		for _, v := range ftv(t, nil).order {
+			if !outerFree.has(v) {
+				quantified.add(v)
+			}
+		}
+		var mine []*Constraint
+		for {
+			mine = nil
+			for _, k := range c.pending {
+				tv := k.typeVars()
+				for _, v := range tv.order {
+					if quantified.has(v) {
+						mine = append(mine, k)
+						break
+					}
+				}
+			}
+			more := newVarSet()
+			for _, k := range mine {
+				for _, v := range k.typeVars().order {
+					if !outerFree.has(v) && !quantified.has(v) {
+						more.add(v)
+					}
+				}
+			}
+			if more.len() == 0 {
+				break
+			}
+			for _, v := range more.order {
+				quantified.add(v)
+			}
+		}
+		for _, k := range mine {
+			taken[k] = true
+		}
+		for _, v := range quantified.order {
+			v.gen = true
+		}
+		scope.set(d.Name, &Scheme{append([]*TVar{}, quantified.order...), t, mine})
+	}
+	var rest []*Constraint
+	for _, k := range c.pending {
+		if !taken[k] {
+			rest = append(rest, k)
+		}
+	}
+	c.pending = rest
 }
 
 // --- 型の条件 ---

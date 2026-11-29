@@ -1391,6 +1391,13 @@ C引数 とは 「-I${ROS_PREFIX}/include/rcl」
 1. **`suru --手引き` prints the AI guide.** It is `docs/AIの手引き.md`, so people who installed Suru with pip or Homebrew (who don't have the repository) can hand it to an AI too (`--guide` works as well). The pip wheel puts it in `suru_data/docs/`, Homebrew in `libexec/docs/`, and the Go `suruc --手引き` prints the copy embedded when it was built (#262).
 2. **`kumu 新規` writes `CLAUDE.md` and `AGENTS.md`.** They say the project is written in Suru, to read `suru --手引き` (or `suruc --手引き`) first, and how to check, test, lint and format (`suru --検査 --json`, `kumu 試験`, `kumu 点検`, `kumu 整える`). The guide itself is not copied into the project, so it stays current when Suru is upgraded. `kumu 初期化` writes them too, leaving files that already exist as they are.
 
+
+### Several type errors at once
+
+1. **The type check reports unrelated mistakes together.** `suru --検査` (and the check before running, `suruc`, `kumu`) no longer stops at the first type error. When a top-level definition (or a group of definitions that call each other) or a top-level statement has a mistake, the checker remembers it and goes on with the next one, up to 20. With `--json` there is one line per mistake (#262).
+2. **Mistakes that come from another mistake are not repeated.** A definition with a mistake is treated as having any type from then on, so the places that use it don't report it again, and the type constraints added while checking the broken part are dropped. Fix the reported ones and check again: the uses of a fixed definition are checked on the next run.
+3. **Only the first syntax error, and only the first mistake in a loaded file.** A syntax error stops the reading of the file, and a mistake inside a loaded file is reported once, at the line that loads it.
+
 ### The steps below and 以上
 
 1. **The sentences from `X とは 以下の手順です` to `以上` are a procedure.** Write the sentences on deeper lines, or continue at the same indent. Write `以上` as the last deeper line or on a line at the indent of the head. Unlike `手順（…）`, no parenthesis stays open over many lines, and the start and end read like a Japanese document ("the steps below are … that is all") (#161). `以下 の 手順` (without です), `以下の入出力手順です` (checked like 「入出力手順」) and `以上です` work too. `手順（…）` and `… とは 手順` + deeper lines work as before.

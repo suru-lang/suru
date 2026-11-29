@@ -508,6 +508,9 @@ TVAR_KEY = "\0"  # フィールドの型を書いた型の、型の引数(甲・
 SELF = TCon("\0自身")  # 再帰するフィールドの型の中で「その型自身」を表す印
 
 
+MAX_ERRORS = 20  # 型の検査で一度に出す間違いの数の上限(#262)
+
+
 class Restart(Exception):
     """自分自身を中に持つフィールドが見つかったので、初めから推論し直す"""
 
@@ -739,19 +742,54 @@ class Checker:
         # lib/ のファイルそのものを調べるときは、そのファイルの組み込みも見える
         path = os.path.abspath(self.ctx.path) if getattr(self.ctx, "path", "") else ""
         names = [b.name for b in LIB_PRIMITIVES.get(path, ())] if path else []
-        env = self.env = self.check_unit(program, {n: PrimRef(n) for n in names} or None)
+        # 一番外の定義と文で見つけた間違いは、ここに集めて最後にまとめて出す(互いに関係しないものを一度に。#262)
+        self.errors: list = []
+        env = self.env = self.check_unit(program, {n: PrimRef(n) for n in names} or None, top=True)
         for s in program:
             if isinstance(s, (Define,) + TOP_LEVEL_ONLY):
                 continue
             self.line = first_line(s)
-            t = self.infer(s, env)
-            if id(s) in want:
-                self.recorded[id(s)] = t
-            self.solve(env)
-        self.solve(env)
 
-    def check_unit(self, program: list, prims: dict | None = None) -> TEnv:
-        """1つのファイルの定義を推論して、その型の環境を返す。prims は標準ライブラリの組み込み"""
+            def one(s=s) -> None:
+                t = self.infer(s, env)
+                if id(s) in want:
+                    self.recorded[id(s)] = t
+                self.solve(env)
+            self.attempt_top(one)
+        self.attempt_top(lambda: self.solve(env))
+        if self.errors:
+            first = self.errors[0]
+            first.others = self.errors[1:]
+            raise first
+
+    def attempt_top(self, f) -> bool:
+        """f を行い、間違いがあれば覚えて True を返す。その間に足した型の条件は捨て(後の間違いの元にしないため)、
+        途中で止まった「した 中身」の行き先などは戻す"""
+        before = {id(c) for c in self.pending}
+        exits, mono = len(self.exits), self.mono_names
+        try:
+            f()
+            return False
+        except SuruError as e:
+            del self.exits[exits:]
+            self.mono_names = mono
+            self.pending = [c for c in self.pending if id(c) in before]
+            self.note_error(e)
+            return True
+
+    def note_error(self, e: SuruError) -> None:
+        """見つけた間違いを覚える。同じ行の同じ間違いは1つにし、多すぎるときは MAX_ERRORS で打ち切る"""
+        if any(x.line == e.line and x.message == e.message for x in self.errors):
+            return
+        self.errors.append(e)
+        if len(self.errors) >= MAX_ERRORS:
+            first = self.errors[0]
+            first.others = self.errors[1:]
+            raise first
+
+    def check_unit(self, program: list, prims: dict | None = None, top: bool = False) -> TEnv:
+        """1つのファイルの定義を推論して、その型の環境を返す。prims は標準ライブラリの組み込み。
+        top(調べるファイルそのもの)なら、間違いのあった定義を飛ばして続ける"""
         local = TEnv(self.base)
         local.vars.update(prims or {})
         for s in program:
@@ -788,7 +826,7 @@ class Checker:
             if d.name.startswith("\0"):
                 self.aliases.setdefault(d.name.split("\0")[-1], []).append(d.name)
         sigs = self.collect_sigs(program, defs)
-        scope = self.infer_defs(defs, local, sigs)
+        scope = self.infer_defs(defs, local, sigs, top)
         for name, v in scope.vars.items():
             if name.startswith("\0"):
                 self.base.vars[name] = v
@@ -825,58 +863,69 @@ class Checker:
                     c.message = f"「{display_name(name)}」に渡した値: {c.message}"
         return t
 
-    def infer_defs(self, defs: list, env: TEnv, sigs: dict | None = None) -> TEnv:
+    def infer_defs(self, defs: list, env: TEnv, sigs: dict | None = None, top: bool = False) -> TEnv:
         """定義の並びを推論し、それぞれの名前に多相な型を付けた新しい環境を返す。
-        sigs は一番外の型の宣言(名前 → TypeSig)"""
+        sigs は一番外の型の宣言(名前 → TypeSig)。top なら、間違いのあった定義(互いに呼び合う組)は
+        どんな型にもなる名前にして続ける(使うところで同じ間違いを重ねて出さないため。#262)"""
         sigs = sigs or {}
         scope = TEnv(env)
         for comp in sccs(defs, self.aliases):
-            mono = {d.name: TVar() for d in comp}
-            saved_mono = self.mono_names
-            self.mono_names = saved_mono | set(mono)
-            inner = TEnv(scope)
-            inner.vars.update(mono)
-            # 宣言した型を先に付ける
-            declared = {d.name: self.declared_type(sigs[d.name], d) for d in comp if d.name in sigs}
-            for name, (t, _) in declared.items():
-                if sigs[name].params is None:
-                    self.unify(mono[name], t)
-            # 関数は先に引数の型を決めておく(互いに呼び合う中でも引数を調べられるように)
-            heads = {d.name: self.function_head(d, inner, mono[d.name], declared.get(d.name, (None,))[0])
-                     for d in comp if d.is_function}
-            for name, (t, _) in declared.items():
-                if name in heads:
-                    self.apply_sig(sigs[name], t, heads[name][1])
-            for d in comp:
-                self.line = d.line
-                t = self.infer_define(d, inner, heads.get(d.name), sigs.get(d.name))
-                self.unify_or(
-                    mono[d.name], t, d.line,
-                    (lambda sa, sb, d=d: f"「{display_name(d.name)}」は{sa}と宣言されていますが、{sb}になっています")
-                    if d.name in declared and not d.is_function else
-                    (lambda sa, sb, d=d: f"「{display_name(d.name)}」の型が合いません({sa} と {sb})"),
-                )
-            self.solve(inner)
-            self.mono_names = saved_mono
-            for name, (_, tvars) in declared.items():
-                self.check_rigid(sigs[name], tvars)
-            # 型変数が残っていなければ一般化するものはないので、環境の自由な型変数は数えない
-            outer_free = scope.free_vars() if any(ftv(mono[d.name]) for d in comp) else set()
-            taken: set = set()
-            for d in comp:
-                t = mono[d.name]
-                quantified = ftv(t) - outer_free
-                # 条件の中だけに出てくる型変数(手順の途中の結果など)も、使うたびに写す
-                while True:
-                    mine = [c for c in self.pending if c.type_vars() & quantified]
-                    more = set().union(*(c.type_vars() for c in mine)) - outer_free - quantified
-                    if not more:
-                        break
-                    quantified |= more
-                taken |= {id(c) for c in mine}
-                scope.vars[d.name] = Scheme(list(quantified), t, mine)
-            self.pending = [c for c in self.pending if id(c) not in taken]
+            if not top:
+                self.infer_comp(comp, scope, sigs)
+                continue
+            if self.attempt_top(lambda comp=comp: self.infer_comp(comp, scope, sigs)):
+                for d in comp:
+                    a = TVar()
+                    scope.vars[d.name] = Scheme([a], a, [])
         return scope
+
+    def infer_comp(self, comp: list, scope: TEnv, sigs: dict) -> None:
+        """互いに呼び合う定義の組を推論して、scope に多相な型を付ける"""
+        mono = {d.name: TVar() for d in comp}
+        saved_mono = self.mono_names
+        self.mono_names = saved_mono | set(mono)
+        inner = TEnv(scope)
+        inner.vars.update(mono)
+        # 宣言した型を先に付ける
+        declared = {d.name: self.declared_type(sigs[d.name], d) for d in comp if d.name in sigs}
+        for name, (t, _) in declared.items():
+            if sigs[name].params is None:
+                self.unify(mono[name], t)
+        # 関数は先に引数の型を決めておく(互いに呼び合う中でも引数を調べられるように)
+        heads = {d.name: self.function_head(d, inner, mono[d.name], declared.get(d.name, (None,))[0])
+                 for d in comp if d.is_function}
+        for name, (t, _) in declared.items():
+            if name in heads:
+                self.apply_sig(sigs[name], t, heads[name][1])
+        for d in comp:
+            self.line = d.line
+            t = self.infer_define(d, inner, heads.get(d.name), sigs.get(d.name))
+            self.unify_or(
+                mono[d.name], t, d.line,
+                (lambda sa, sb, d=d: f"「{display_name(d.name)}」は{sa}と宣言されていますが、{sb}になっています")
+                if d.name in declared and not d.is_function else
+                (lambda sa, sb, d=d: f"「{display_name(d.name)}」の型が合いません({sa} と {sb})"),
+            )
+        self.solve(inner)
+        self.mono_names = saved_mono
+        for name, (_, tvars) in declared.items():
+            self.check_rigid(sigs[name], tvars)
+        # 型変数が残っていなければ一般化するものはないので、環境の自由な型変数は数えない
+        outer_free = scope.free_vars() if any(ftv(mono[d.name]) for d in comp) else set()
+        taken: set = set()
+        for d in comp:
+            t = mono[d.name]
+            quantified = ftv(t) - outer_free
+            # 条件の中だけに出てくる型変数(手順の途中の結果など)も、使うたびに写す
+            while True:
+                mine = [c for c in self.pending if c.type_vars() & quantified]
+                more = set().union(*(c.type_vars() for c in mine)) - outer_free - quantified
+                if not more:
+                    break
+                quantified |= more
+            taken |= {id(c) for c in mine}
+            scope.vars[d.name] = Scheme(list(quantified), t, mine)
+        self.pending = [c for c in self.pending if id(c) not in taken]
 
     # --- 型の条件 ---------------------------------------------------------
 
@@ -2634,7 +2683,8 @@ def check(source: str, base_dir: str = ".", path: str = "") -> None:
     try:
         check_parsed(program, ctx)
     except SuruError as e:
-        e.kind = "型"
+        for x in [e, *getattr(e, "others", [])]:
+            x.kind = "型"
         raise
 
 
