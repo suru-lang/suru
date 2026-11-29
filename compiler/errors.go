@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"os"
 	"strconv"
 	"strings"
 
@@ -52,6 +53,47 @@ type SuruError struct {
 	OriginFile string
 	// Others は型の検査でいっしょに見つけた、互いに関係しない残りの間違い(#262)
 	Others []*SuruError
+	// Fixes は直し方の候補(#267)。--json で、ファイルの中身と照らして合うものを fixes に出す
+	Fixes []Fix
+}
+
+// Fix は直し方の候補の1つ。Kind が「先頭」ならファイルの先頭に New を足し、「置換」ならエラーの位置の Old を New にする
+type Fix struct {
+	Kind, Old, New string
+}
+
+// errorFixes は fixes の JSON(suru.py の error_fixes と同じ)。合う候補がなければ ""
+func errorFixes(e *SuruError, path string) string {
+	if len(e.Fixes) == 0 || path == "" {
+		return ""
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	lines := strings.Split(string(data), "\n")
+	var items []string
+	item := func(line, col, endCol int, text string) string {
+		return fmt.Sprintf(`{"line":%d,"column":%d,"end_line":%d,"end_column":%d,"text":%s}`, line, col, line, endCol, jsonString(text))
+	}
+	for _, f := range e.Fixes {
+		if f.Kind == "先頭" {
+			items = append(items, item(1, 1, 1, f.New))
+			continue
+		}
+		line, col := e.Line.Line, e.Line.Col
+		if line <= 0 || line > len(lines) || col <= 0 {
+			continue
+		}
+		rs, old := []rune(lines[line-1]), []rune(f.Old)
+		if col-1+len(old) <= len(rs) && string(rs[col-1:col-1+len(old)]) == f.Old {
+			items = append(items, item(line, col, col+len(old), f.New))
+		}
+	}
+	if len(items) == 0 {
+		return ""
+	}
+	return `,"fixes":[` + strings.Join(items, ",") + "]"
 }
 
 // moduleError は読み込んだファイル(name・path)の中のエラー err を、読み込む行(line)のエラーにする
@@ -121,7 +163,7 @@ func errorJSONOne(e *SuruError, kind, path string) string {
 	} else {
 		b.WriteString(strconv.Itoa(e.Line.Col))
 	}
-	b.WriteString(`,"kind":` + jsonString(kind) + `,"rule":null,"message":` + jsonString(e.Message) + "}")
+	b.WriteString(`,"kind":` + jsonString(kind) + `,"rule":null,"message":` + jsonString(e.Message) + errorFixes(e, path) + "}")
 	return b.String()
 }
 

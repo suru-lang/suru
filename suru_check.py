@@ -1431,7 +1431,9 @@ class Checker:
         if ctor:
             raise self.err(f"「{name}」は定義されていません({ctor})", line)
         self.check_hidden(name, env, line)
-        return self.err(f"「{display_name(name)}」は定義されていません{unknown_hint(name, env, self)}", line)
+        e = self.err(f"「{display_name(name)}」は定義されていません{unknown_hint(name, env, self)}", line)
+        e.fixes = unknown_fixes(name, env, self)
+        return e
 
     def ctor_hint(self, name: str) -> str:
         """形の名前に「にする」を付けて関数として使ったときの案内(#155)"""
@@ -1997,17 +1999,49 @@ def unknown_hint(name: str, env: TEnv, checker: Any) -> str:
     """定義のない名前のエラーに付ける案内(演算子の詰め書き・読み込み忘れ・近い名前)"""
     if any(op in name for op in "+-*/%^<>=＋－＊／×÷"):
         return "(演算子の前後に空白を入れてください。詰めて書くと1つの名前になります)"
+    lib = missing_lib(name)
+    if lib:
+        return f"(「{lib}」 を 読み込んで 使う と書くと使えます)"
+    close = unknown_close(name, env, checker)
+    return f"(「{close}」のことですか)" if close else ""
+
+
+def missing_lib(name: str) -> str:
+    """組み込みの名前を、読み込んでいない lib/ のファイル(「標準」など)が持っていれば、そのファイルの名前"""
     for path, prims in LIB_PRIMITIVES.items():
         if path != PRELUDE_PATH and any(b.name == name for b in prims):
-            lib = os.path.splitext(os.path.basename(path))[0]
-            return f"(「{lib}」 を 読み込んで 使う と書くと使えます)"
+            return os.path.splitext(os.path.basename(path))[0]
+    return ""
+
+
+def unknown_fixes(name: str, env: TEnv, checker: Any) -> list:
+    """定義のない名前のエラーの直し方の候補(--json の fixes、#267)。
+    ("先頭", 文) はファイルの先頭に文を足す、("置換", 前, 後) はエラーの位置の 前 を 後 にする。
+    動詞は活用しても語幹は同じなので、「する」「である」で終わる名前どうしは語幹を置きかえる(「表示しして」→「表示して」)"""
+    if any(op in name for op in "+-*/%^<>=＋－＊／×÷"):
+        return []
+    lib = missing_lib(name)
+    if lib:
+        return [("先頭", "", f"「{lib}」 を 読み込んで 使う\n")]
+    close = unknown_close(name, env, checker)
+    if not close:
+        return []
+    old, new = display_name(name), close
+    for suffix in ("する", "である"):
+        if old.endswith(suffix) and new.endswith(suffix):
+            old, new = old[: -len(suffix)], new[: -len(suffix)]
+            break
+    return [("置換", old, new)] if old else []
+
+
+def unknown_close(name: str, env: TEnv, checker: Any) -> str:
+    """打ち間違いと思われる名前に一番近い、見える名前(なければ「」)"""
     known: set = set(BUILTIN_CALLS) | set(BUILTIN_FUNS) | set(checker.method_trait) | set(checker.ctx.ctors)
     e: TEnv | None = env
     while e is not None:
         known.update(n for n in e.vars if not n.startswith("\0"))
         e = e.parent
-    close = closest_name(name, known)
-    return f"(「{close}」のことですか)" if close else ""
+    return closest_name(name, known)
 
 
 def edit_distance(a: str, b: str) -> int:

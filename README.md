@@ -1408,6 +1408,16 @@ C引数 とは 「-I${ROS_PREFIX}/include/rcl」
 2. **Mistakes that come from another mistake are not repeated.** A definition with a mistake is treated as having any type from then on, so the places that use it don't report it again, and the type constraints added while checking the broken part are dropped. Fix the reported ones and check again: the uses of a fixed definition are checked on the next run.
 3. **Only the first syntax error, and only the first mistake in a loaded file.** A syntax error stops the reading of the file, and a mistake inside a loaded file is reported once, at the line that loads it.
 
+### Suggested fixes for errors
+
+```json
+{"file":"a.suru","line":3,"column":7,"kind":"型","rule":null,"message":"「表示しする」は定義されていません(「表示する」のことですか)","fixes":[{"line":3,"column":7,"end_line":3,"end_column":10,"text":"表示"}]}
+```
+
+1. **`--json` errors get `fixes`.** A mistake that can be fixed mechanically gets `fixes`, a list of suggested fixes. Each one replaces the text from `line`・`column` up to (not including) `end_line`・`end_column` (lines and characters count from 1, and a full-width character is one) with `text`. When the start and the end are the same, it is an insertion. Without a suggestion there is no `fixes`.
+2. **Two kinds of suggestions for now.** When a name of 「標準」 or another file that isn't loaded is used, the fix adds the line `「標準」 を 読み込んで 使う` at the top of the file. A typo of a nearby name (「…のことですか」) replaces that name. Verbs are written conjugated, so when both names end in 「する」 or 「である」 only the stem is replaced (`表示し` of `表示しして` → `表示`).
+3. **Checked against the file first.** A fix is given only when the text it replaces is really at the error's position. Mistakes inside libraries get none. The Python version and the Go version (`suruc`) give the same JSON.
+
 ### The steps below and 以上
 
 1. **The sentences from `X とは 以下の手順です` to `以上` are a procedure.** Write the sentences on deeper lines, or continue at the same indent. Write `以上` as the last deeper line or on a line at the indent of the head. Unlike `手順（…）`, no parenthesis stays open over many lines, and the start and end read like a Japanese document ("the steps below are … that is all") (#161). `以下 の 手順` (without です), `以下の入出力手順です` (checked like 「入出力手順」) and `以上です` work too. `手順（…）` and `… とは 手順` + deeper lines work as before.

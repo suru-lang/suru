@@ -29,6 +29,12 @@ y とは 「a」 を 二乗する
 5 を 三培して 表示する
 「a」 を 挨拶して 表示する
 """
+# 直し方の候補(#267): 読み込み忘れはファイルの先頭に1行、打ち間違いは活用したままの語幹を置きかえる
+FIX_ERR = "x とは 3\n（x を 文字列化して 大文字にする） を 表示する\n「a」 を 表示しする\n"
+FIX_WANT = [
+    [{"line": 1, "column": 1, "end_line": 1, "end_column": 1, "text": "「標準」 を 読み込んで 使う\n"}],
+    [{"line": 3, "column": 7, "end_line": 3, "end_column": 10, "text": "表示"}],
+]
 MANY_WANT = [
     (5, 27, "「+」の両側の型が違います(文字列 と 数)。数を文字列につなぐときは「x を 文字列化する」を使ってください"),
     (7, 12, "「二乗する」の「を」には数が必要ですが、文字列が渡されています"),
@@ -49,7 +55,7 @@ def one(text: str) -> dict:
 @pytest.fixture
 def files(tmp_path):
     for name, src in [("型.suru", TYPE_ERR), ("構文.suru", SYNTAX_ERR), ("実行.suru", RUN_ERR),
-                      ("使う.suru", USE_PART), ("部品.suru", PART_ERR), ("良い.suru", GOOD), ("多い.suru", MANY_ERR)]:
+                      ("使う.suru", USE_PART), ("部品.suru", PART_ERR), ("良い.suru", GOOD), ("多い.suru", MANY_ERR), ("直し.suru", FIX_ERR)]:
         (tmp_path / name).write_text(src, encoding="utf-8")
     return tmp_path
 
@@ -71,6 +77,29 @@ def test_関係しない型の間違いはまとめて出す(files):
     for args in (["--検査", "多い.suru"], ["--インタプリタ", "多い.suru"]):
         r = run(SURU + args, files)
         assert r.returncode == 1 and r.stderr.count("エラー: ") == 3, r.stderr
+
+
+def apply_fixes(text: str, fixes: list) -> str:
+    """fixes を後ろから当てる(前の置きかえで後ろの位置がずれないように)"""
+    lines = text.split("\n")
+    for f in sorted(fixes, key=lambda f: (f["line"], f["column"]), reverse=True):
+        s = lines[f["line"] - 1]
+        lines[f["line"] - 1] = s[: f["column"] - 1] + f["text"] + s[f["end_column"] - 1 :]
+    return "\n".join(lines)
+
+
+def test_直し方の候補(files):
+    r = run(SURU + ["--検査", "--json", "直し.suru"], files)
+    got = [json.loads(line) for line in r.stderr.splitlines()]
+    assert [g.get("fixes") for g in got] == FIX_WANT
+    # 候補を当てると、検査を通る
+    fixed = apply_fixes(FIX_ERR, [f for g in got for f in g["fixes"]])
+    (files / "直した.suru").write_text(fixed, encoding="utf-8")
+    r = run(SURU + ["--検査", "--json", "直した.suru"], files)
+    assert (r.returncode, r.stderr) == (0, ""), fixed
+    # 候補のないエラーには fixes がない
+    r = run(SURU + ["--検査", "--json", "型.suru"], files)
+    assert "fixes" not in one(r.stderr)
 
 
 def test_まとめて出すのは20まで(tmp_path):
@@ -132,7 +161,7 @@ def test_点検の知らせ(files):
 def test_Go版も同じJSON(files, tmp_path_factory):
     exe = tmp_path_factory.mktemp("go") / "suruc"
     subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
-    for name in ["型.suru", "構文.suru", "使う.suru", "良い.suru", "多い.suru"]:
+    for name in ["型.suru", "構文.suru", "使う.suru", "良い.suru", "多い.suru", "直し.suru"]:
         py = run(SURU + ["--検査", "--json", name], files)
         go = run([str(exe), "--検査", "--json", name], files)
         assert (go.returncode, go.stdout, go.stderr) == (py.returncode, py.stdout, py.stderr), name
