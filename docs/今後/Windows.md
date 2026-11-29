@@ -8,5 +8,4 @@
 - 「プロセス」で、ほかのプログラムの出力の文字コード(cmd はコンソールのコードページ)を UTF-8 にそろえる
 - 名前つきの通路を Windows の名前つきパイプで作る
 - 呼び戻しの番地を Windows の呼び出し規約(rcx・rdx・r8・r9 と xmm0〜3、残りはスタック)の入口で受け取る
-- CI に windows-latest(MSYS2)を足す
 - Windows の配布物を MSYS2 なしでも使えるようにする(clang・lld を同梱するか、winget・Scoop で入れる)
