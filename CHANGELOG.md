@@ -4,6 +4,19 @@
 
 Changes to Suru itself (`suru`, `suruc`, `suru-ls`, `kumu` and the bundled `lib/`). Versions before 0.7.0 are listed on [GitHub Releases](https://github.com/suru-lang/suru/releases). The VS Code extension has its own version.
 
+## 0.14.0
+
+### New
+
+1. **Folders and file information in 「ファイル」.** `道 を ファイル内のフォルダ一覧取得する` lists the names in a folder, and `道 を ファイル内の情報取得する` returns a `ファイル情報` record of `大きさ` (bytes) and `更新時刻` (seconds since 1970-01-01 UTC). `大きさ取得する` and `更新時刻取得する` return just one of them. They work in the interpreter and in both compilers, on Linux, macOS and Windows (README "Files and the environment", #262 stage 1).
+2. **Reading ISO 8601 dates in 「時間」.** `s を 時間内の国際書式読取する` reads a string like 「2026-11-27T09:05:00+09:00」 as `（日時 と 文字列） の 成否`. A date only, no seconds, a space for T, and the offsets Z, +09:00, +0900 and +09 are accepted. Without an offset the time is UTC, and a fraction of a second is dropped. A date or time that doesn't exist fails with the reason (README "Time and calendars", #262 stage 3).
+3. **The AI guide comes with suru.** `suru --手引き` (also `suruc --手引き`) prints docs/AIの手引き.md from the installed version. `kumu 新規` and `kumu 初期化` write a CLAUDE.md and an AGENTS.md that point to it and to the check, test, lint and format commands (README "Reading the AI guide from an installed suru", #262 stage 4).
+4. **Several type errors at once.** The type checker no longer stops at the first mistake. It reports up to 20 mistakes that don't depend on each other, one per top-level definition or sentence, in the text output and in `--json` (one line each). A sentence that uses a broken definition doesn't repeat its mistake. Python and Go do the same (README "Several type errors at once", #262 stage 5).
+5. **`ビット反転する` (bitwise NOT) in 「標準」.** `5 を ビット反転する` is -6, the same as `~5` in C (README "Bitwise NOT", #267 stage 4).
+6. **Suggested fixes for errors.** A `--json` error that can be fixed mechanically gets `fixes`, a list of replacements (`line`, `column`, `end_line`, `end_column`, `text`). For now there are two kinds: a missing 「標準」 import adds a line at the top, and a typo of a nearby name replaces it (only the stem of a verb). In VS Code the same fixes are light-bulb quick fixes (README "Suggested fixes for errors", #267 stage 5).
+
+The VS Code extension is 0.14.0 (suru-ls offers the quick fixes).
+
 ## 0.13.2
 
 ### Fixed
