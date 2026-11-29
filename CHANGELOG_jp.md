@@ -4,11 +4,13 @@
 
 「する」本体(`suru`・`suruc`・`suru-ls`・`kumu` と同梱の `lib/`)の変更です。0.7.0 より前の版は [GitHub Releases](https://github.com/suru-lang/suru/releases) にあります。VS Code 拡張の版は別です。
 
-## 次の版
+## 0.13.2
 
 ### 直したもの
 
 1. **Windows で日本語の名前のファイルを開ける。** Windows では、コンパイルしたプログラムが `fopen`・`access`・`unlink`・`mkdir`・`opendir`・`getcwd`・`getenv`・`system`・`popen`・`mkstemp` などの代わりに、実行時ライブラリの UTF-8 版を呼びます。道を UTF-16 にして W の関数(`_wfopen` など)を呼びます。プログラムの引数も UTF-8 で読みます。これまでは道をシステムのコードページで読んだので、「ファイル」で `取得時刻.txt` のようなファイルを書いても後から見つけられず、日本語のユーザー名の `%TEMP%` も使えませんでした(README_jp.md の「Windows 向けのプログラムを作る」、#259)。
+
+VS Code 拡張は 0.13.0 のままです(suru-ls は変わりません)。
 
 ## 0.13.1
 

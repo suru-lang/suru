@@ -31,7 +31,7 @@ import (
 )
 
 // version はリリースのときに -ldflags "-X main.version=…" で書きかえる
-var version = "0.13.1"
+var version = "0.13.2"
 
 // --- JSON-RPC ---
 
