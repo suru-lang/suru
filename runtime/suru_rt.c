@@ -32,6 +32,9 @@
 #include <windows.h>
 #include <io.h>
 #include <process.h>
+#include <shellapi.h>
+#include <dirent.h>
+#include <direct.h>
 #include <unistd.h>
 #else
 #include <arpa/inet.h>
@@ -49,6 +52,10 @@
 /* Windows(MinGW-w64)との違いをうめるもの                              */
 /* ------------------------------------------------------------------ */
 #ifdef _WIN32
+/* 道を UTF-8 で受け取る fopen などは「Windows で標準ライブラリが呼ぶ POSIX の関数」の節に(#259) */
+FILE *rt_w_fopen(const char *path, const char *mode);
+char *rt_w_getcwd(char *buf, size_t size);
+char *rt_w_getenv(const char *name);
 #define flockfile _lock_file
 #define funlockfile _unlock_file
 #define sock_close closesocket
@@ -830,13 +837,21 @@ static const char *json_file_path(const char *main, const char *name) {
 #else
     int absolute = main[0] == '/';
 #endif
+#ifdef _WIN32
+    if (!absolute && !rt_w_getcwd(dir, sizeof dir)) return name;
+#else
     if (!absolute && !getcwd(dir, sizeof dir)) return name;
+#endif
     if (slash) {
         size_t n = strlen(dir);
         snprintf(dir + n, sizeof dir - n, "%s%.*s", n ? (char[]){sep, 0} : "", (int)(slash - main), main);
     }
     snprintf(out, sizeof out, "%s%c%s", dir, sep, name);
+#ifdef _WIN32
+    FILE *f = rt_w_fopen(out, "rb");
+#else
     FILE *f = fopen(out, "rb");
+#endif
     if (!f) return name;
     fclose(f);
     return out;
@@ -886,7 +901,11 @@ __attribute__((noreturn)) static void fail_msg(int32_t pos, const char *msg) {
         longjmp(f->jb, 1);
     }
     /* suru --json で動かしたとき(#229): suru(インタプリタ)と同じ1行の JSON にする。値はプログラムのファイルの道 */
+#ifdef _WIN32
+    const char *json_path = rt_w_getenv("SURU_ERROR_JSON");
+#else
     const char *json_path = getenv("SURU_ERROR_JSON");
+#endif
     if (json_path) {
         Buf j = {0};
         buf_cat(&j, "{\"file\":");
@@ -5609,6 +5628,187 @@ int getentropy(void *p, size_t n) {
     return 0;
 }
 
+/* ファイルの道・命令・環境変数を UTF-8 のまま渡す C の関数(#259)。Windows のふつうの(A の)関数は、
+   文字をシステムのコードページ(英語の Windows は 1252、日本語は 932)で読むので、日本語の名前のファイルを開けない。
+   ここで UTF-16 にして W の関数(_wfopen など)を呼ぶ。コンパイラは Windows 向けに作るとき、外部の関数の
+   fopen などをこの rt_w_ の名前に付け替える(compiler/compile.go の windowsWide と suru_compile.py の WINDOWS_WIDE) */
+FILE *rt_w_fopen(const char *path, const char *mode) {
+    wchar_t *w = win_wide(path), *m = win_wide(mode);
+    FILE *f = _wfopen(w, m);
+    free(w);
+    free(m);
+    return f;
+}
+int rt_w_access(const char *path, int mode) {
+    wchar_t *w = win_wide(path);
+    int r = _waccess(w, mode & 6); /* Windows には実行の権限(X_OK = 1)がないので、あるかどうかだけを見る */
+    free(w);
+    return r;
+}
+int rt_w_unlink(const char *path) {
+    wchar_t *w = win_wide(path);
+    int r = _wunlink(w);
+    free(w);
+    return r;
+}
+int rt_w_remove(const char *path) {
+    wchar_t *w = win_wide(path);
+    int r = _wremove(w);
+    free(w);
+    return r;
+}
+int rt_w_rename(const char *from, const char *to) {
+    wchar_t *a = win_wide(from), *b = win_wide(to);
+    int r = _wrename(a, b);
+    free(a);
+    free(b);
+    return r;
+}
+int rt_w_mkdir(const char *path, int mode) {
+    (void)mode; /* Windows のフォルダには POSIX の権限がない */
+    wchar_t *w = win_wide(path);
+    int r = _wmkdir(w);
+    free(w);
+    return r;
+}
+int rt_w_rmdir(const char *path) {
+    wchar_t *w = win_wide(path);
+    int r = _wrmdir(w);
+    free(w);
+    return r;
+}
+int rt_w_chdir(const char *path) {
+    wchar_t *w = win_wide(path);
+    int r = _wchdir(w);
+    free(w);
+    return r;
+}
+/* フォルダ: opendir・readdir・closedir は MinGW-w64 の _wopendir などで。readdir の名前は UTF-8 にして、
+   開いたフォルダごとの struct dirent に書く */
+typedef struct {
+    _WDIR *d;
+    struct dirent ent;
+} WinDir;
+void *rt_w_opendir(const char *path) {
+    wchar_t *w = win_wide(path);
+    _WDIR *d = _wopendir(w);
+    free(w);
+    if (!d) return NULL;
+    WinDir *r = calloc(1, sizeof *r);
+    r->d = d;
+    return r;
+}
+struct dirent *rt_w_readdir(void *h) {
+    WinDir *r = h;
+    struct _wdirent *e = _wreaddir(r->d);
+    if (!e) return NULL;
+    char *s = win_utf8(e->d_name);
+    snprintf(r->ent.d_name, sizeof r->ent.d_name, "%s", s);
+    r->ent.d_namlen = (unsigned short)strlen(r->ent.d_name);
+    free(s);
+    return &r->ent;
+}
+int rt_w_closedir(void *h) {
+    WinDir *r = h;
+    int k = _wclosedir(r->d);
+    free(r);
+    return k;
+}
+/* 今のフォルダ: getcwd(buf が NULL なら malloc したもの) */
+char *rt_w_getcwd(char *buf, size_t size) {
+    wchar_t w[32768];
+    if (!_wgetcwd(w, 32768)) return NULL;
+    char *s = win_utf8(w);
+    if (!buf) return s;
+    if (strlen(s) + 1 > size) {
+        free(s);
+        errno = ERANGE;
+        return NULL;
+    }
+    memcpy(buf, s, strlen(s) + 1);
+    free(s);
+    return buf;
+}
+/* 環境変数: getenv。値は UTF-8 にして覚えておき、同じ名前と値ならそれを返す(POSIX の getenv と同じく、
+   返したものは放さない) */
+typedef struct EnvEntry {
+    struct EnvEntry *next;
+    char *name, *value;
+} EnvEntry;
+static EnvEntry *env_seen;
+static pthread_mutex_t env_mu = PTHREAD_MUTEX_INITIALIZER;
+char *rt_w_getenv(const char *name) {
+    wchar_t *wn = win_wide(name);
+    const wchar_t *wv = _wgetenv(wn);
+    free(wn);
+    if (!wv) return NULL;
+    char *v = win_utf8(wv);
+    pthread_mutex_lock(&env_mu);
+    for (EnvEntry *e = env_seen; e; e = e->next)
+        if (strcmp(e->name, name) == 0 && strcmp(e->value, v) == 0) {
+            pthread_mutex_unlock(&env_mu);
+            free(v);
+            return e->value;
+        }
+    EnvEntry *e = malloc(sizeof *e);
+    e->name = strdup(name);
+    e->value = v;
+    e->next = env_seen;
+    env_seen = e;
+    pthread_mutex_unlock(&env_mu);
+    return v;
+}
+/* 命令: system・popen(pclose はそのまま使える) */
+int rt_w_system(const char *cmd) {
+    if (!cmd) return system(NULL);
+    wchar_t *w = win_wide(cmd);
+    int r = _wsystem(w);
+    free(w);
+    return r;
+}
+FILE *rt_w_popen(const char *cmd, const char *mode) {
+    wchar_t *w = win_wide(cmd), *m = win_wide(mode);
+    FILE *f = _wpopen(w, m);
+    free(w);
+    free(m);
+    return f;
+}
+/* 一時ファイル: mkstemp。最後の XXXXXX を英小文字と数字にして、なかったときだけ作る */
+int rt_w_mkstemp(char *tmpl) {
+    size_t n = strlen(tmpl);
+    if (n < 6 || strcmp(tmpl + n - 6, "XXXXXX") != 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    static const char cs[] = "abcdefghijklmnopqrstuvwxyz0123456789";
+    for (int tries = 0; tries < 100; tries++) {
+        for (int i = 0; i < 6; i++) {
+            unsigned int x = 0;
+            rand_s(&x);
+            tmpl[n - 6 + i] = cs[x % 36];
+        }
+        wchar_t *w = win_wide(tmpl);
+        int fd = _wopen(w, _O_CREAT | _O_EXCL | _O_RDWR | _O_BINARY, _S_IREAD | _S_IWRITE);
+        free(w);
+        if (fd >= 0 || errno != EEXIST) return fd;
+    }
+    errno = EEXIST;
+    return -1;
+}
+
+/* コマンドの引数: main の argv はシステムのコードページなので、GetCommandLineW から UTF-8 で作り直す */
+__attribute__((unused)) static char **win_utf8_argv(int *argc) {
+    int n = 0;
+    wchar_t **wa = CommandLineToArgvW(GetCommandLineW(), &n);
+    if (!wa) return NULL;
+    char **a = malloc(sizeof(char *) * (n + 1));
+    for (int i = 0; i < n; i++) a[i] = win_utf8(wa[i]);
+    a[n] = NULL;
+    LocalFree(wa);
+    *argc = n;
+    return a;
+}
+
 /* 動的リンク: dlopen・dlsym・dlclose・dlerror を LoadLibrary などで */
 static _Thread_local char dl_msg[512];
 static _Thread_local int dl_has_msg;
@@ -6256,6 +6456,13 @@ int main(int argc, char **argv) {
     pthread_cond_init(&main_thread.wcv, NULL);
     prog_argc = argc;
     prog_argv = argv;
+#ifdef _WIN32
+    char **wargv = win_utf8_argv(&argc);
+    if (wargv) {
+        prog_argc = argc;
+        prog_argv = wargv;
+    }
+#endif
     source_text = suru_source;
     init_builtins();
 #ifdef _WIN32

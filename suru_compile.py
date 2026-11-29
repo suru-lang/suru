@@ -746,7 +746,7 @@ class Compiler:
                 cts = ["i64" if k == "定数" else FFI_IR[ext.params[v]] for k, v in ext.cargs]
             else:
                 cts = [FFI_IR[t] for t in ext.params]
-            decl = f"declare {ret} @{ext.symbol}({', '.join(cts)})"
+            decl = f"declare {ret} @{c_symbol(ext.symbol)}({', '.join(cts)})"
             if self.ffi_decls.setdefault(ext.symbol, decl) != decl:
                 first = self.ffi_where[ext.symbol]
                 raise S.SuruError(f"外部の関数「{ext.symbol}」が違う型で2回宣言されています"
@@ -757,7 +757,7 @@ class Compiler:
 
         def call(sc: Scope, fg: FnGen) -> str:
             args = []
-            fn = f"@{ext.symbol}"
+            fn = f"@{c_symbol(ext.symbol)}"
             for (p, x), t in zip(params, ext.params):
                 v = self.var_value(x, sc, fg, ext.line)
                 if x == ext.pointer:
@@ -1501,6 +1501,17 @@ def target_windows() -> bool:
     if not t:
         return sys.platform == "win32"
     return "windows" in t or "mingw" in t
+
+
+# Windows 向けに作るとき、実行時ライブラリの rt_w_ の名前に付け替える外部の C の関数(#259)。Windows のこれらの関数は
+# 道や命令の文字をシステムのコードページで読むので、rt_w_fopen などで UTF-16 にして W の関数を呼ぶ(Go 版の windowsWide と同じ)
+WINDOWS_WIDE = {"fopen", "access", "unlink", "remove", "rename", "mkdir", "rmdir", "chdir", "opendir", "readdir", "closedir",
+                "getcwd", "getenv", "system", "popen", "mkstemp"}
+
+
+def c_symbol(sym: str) -> str:
+    """外部の関数を呼ぶときの C の名前(Windows 向けなら、道を扱うものは rt_w_ の名前。Go 版の cSymbol と同じ)"""
+    return "rt_w_" + sym if sym in WINDOWS_WIDE and target_windows() else sym
 
 
 WINDOWS_NO_LIBS = {"dl", "rt", "pthread"}  # Windows にはなく C の標準のライブラリに入っているものと、作るときに必ず入れる pthread
