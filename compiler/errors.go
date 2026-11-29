@@ -50,6 +50,8 @@ type SuruError struct {
 	// OriginFile はそのファイルの道
 	Origin     *SuruError
 	OriginFile string
+	// Others は型の検査でいっしょに見つけた、互いに関係しない残りの間違い(#262)
+	Others []*SuruError
 }
 
 // moduleError は読み込んだファイル(name・path)の中のエラー err を、読み込む行(line)のエラーにする
@@ -71,8 +73,25 @@ func moduleError(err *SuruError, name, path string, line Pos) *SuruError {
 }
 
 // ErrorJSON は --json のときのエラーの1行の JSON(suru.py の error_json と同じ)。
-// kind は e.Kind が "" のときに使う。path は本体のファイルの道
+// kind は e.Kind が "" のときに使う。path は本体のファイルの道。
+// 型の検査がいっしょに見つけた残りの間違い(Others)も、1行に1つずつ続ける(#262)
 func ErrorJSON(e *SuruError, kind, path string) string {
+	out := errorJSONOne(e, kind, path)
+	for _, o := range e.Others {
+		out += "\n" + errorJSONOne(o, othersKind(e, kind), path)
+	}
+	return out
+}
+
+// othersKind は残りの間違いの kind(最初の間違いと同じ)
+func othersKind(e *SuruError, kind string) string {
+	if e.Kind != "" {
+		return e.Kind
+	}
+	return kind
+}
+
+func errorJSONOne(e *SuruError, kind, path string) string {
 	if e.Kind != "" {
 		kind = e.Kind
 	}
@@ -192,8 +211,17 @@ func SplitLines(s string) []string {
 	return out
 }
 
-// FormatError はエラーの文と、分かれば該当する行と位置の印(^)を返す
+// FormatError はエラーの文と、分かれば該当する行と位置の印(^)を返す。
+// 型の検査がいっしょに見つけた残りの間違い(Others)も続ける(#262)
 func FormatError(e *SuruError, source string, haveSource bool) string {
+	out := formatErrorOne(e, source, haveSource)
+	for _, o := range e.Others {
+		out += "\n" + formatErrorOne(o, source, haveSource)
+	}
+	return out
+}
+
+func formatErrorOne(e *SuruError, source string, haveSource bool) string {
 	out := "エラー: " + e.Error()
 	var lines []string
 	if haveSource {

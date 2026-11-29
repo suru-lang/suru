@@ -17,6 +17,23 @@ RUN_ERR = "数 を 半分にする は 数\nx を 半分にする とは x / 0\n
 USE_PART = "「部品」 を 読み込む\n3 を 部品内の二乗して 表示する\n"
 PART_ERR = "数 を 二乗する は 数\nx を 二乗する とは x + 「a」\n"
 GOOD = "数 を 二乗する は 数\nx を 二乗する とは x * x\n3 を 二乗して 表示する\n"
+# 互いに関係しない間違いが3つ(#262): 定義の中、文の中の型、打ち間違い。間違いのあった「挨拶する」を使う文では重ねて出さない
+MANY_ERR = """数 を 二乗する は 数
+x を 二乗する とは x * x
+
+文字列 を 挨拶する は 文字列
+名前 を 挨拶する とは 「こんにちは」 + 名前 + 1
+
+y とは 「a」 を 二乗する
+（3 を 二乗する） + 1 を 表示する
+5 を 三培して 表示する
+「a」 を 挨拶して 表示する
+"""
+MANY_WANT = [
+    (5, 27, "「+」の両側の型が違います(文字列 と 数)。数を文字列につなぐときは「x を 文字列化する」を使ってください"),
+    (7, 12, "「二乗する」の「を」には数が必要ですが、文字列が渡されています"),
+    (9, 5, "「三培する」は定義されていません"),
+]
 
 
 def run(args, cwd):
@@ -32,7 +49,7 @@ def one(text: str) -> dict:
 @pytest.fixture
 def files(tmp_path):
     for name, src in [("型.suru", TYPE_ERR), ("構文.suru", SYNTAX_ERR), ("実行.suru", RUN_ERR),
-                      ("使う.suru", USE_PART), ("部品.suru", PART_ERR), ("良い.suru", GOOD)]:
+                      ("使う.suru", USE_PART), ("部品.suru", PART_ERR), ("良い.suru", GOOD), ("多い.suru", MANY_ERR)]:
         (tmp_path / name).write_text(src, encoding="utf-8")
     return tmp_path
 
@@ -42,6 +59,24 @@ def test_型のエラー(files):
     assert r.returncode == 1 and r.stdout == ""
     assert one(r.stderr) == {"file": "型.suru", "line": 3, "column": 7, "kind": "型", "rule": None,
                              "message": "「二乗する」の「を」には数が必要ですが、文字列が渡されています"}
+
+
+def test_関係しない型の間違いはまとめて出す(files):
+    r = run(SURU + ["--検査", "--json", "多い.suru"], files)
+    assert r.returncode == 1 and r.stdout == ""
+    got = [json.loads(line) for line in r.stderr.splitlines()]
+    assert [(g["line"], g["column"], g["message"]) for g in got] == MANY_WANT
+    assert {g["kind"] for g in got} == {"型"}
+    # JSON でないときも全部出す(動かす前の検査でも同じ)
+    for args in (["--検査", "多い.suru"], ["--インタプリタ", "多い.suru"]):
+        r = run(SURU + args, files)
+        assert r.returncode == 1 and r.stderr.count("エラー: ") == 3, r.stderr
+
+
+def test_まとめて出すのは20まで(tmp_path):
+    (tmp_path / "たくさん.suru").write_text("".join(f"{k} を 未定義{k}して 表示する\n" for k in range(25)), encoding="utf-8")
+    r = run(SURU + ["--検査", "--json", "たくさん.suru"], tmp_path)
+    assert r.returncode == 1 and len(r.stderr.splitlines()) == 20
 
 
 def test_構文のエラー(files):
@@ -97,7 +132,7 @@ def test_点検の知らせ(files):
 def test_Go版も同じJSON(files, tmp_path_factory):
     exe = tmp_path_factory.mktemp("go") / "suruc"
     subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
-    for name in ["型.suru", "構文.suru", "使う.suru", "良い.suru"]:
+    for name in ["型.suru", "構文.suru", "使う.suru", "良い.suru", "多い.suru"]:
         py = run(SURU + ["--検査", "--json", name], files)
         go = run([str(exe), "--検査", "--json", name], files)
         assert (go.returncode, go.stdout, go.stderr) == (py.returncode, py.stdout, py.stderr), name

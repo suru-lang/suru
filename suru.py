@@ -119,7 +119,13 @@ def _display_width(text: str) -> int:
 
 def error_json(e: "SuruError", kind: str = "実行", path: str = "") -> str:
     """--json のときのエラーの1行の JSON。kind は e に印(e.kind)があればそちら(構文・型・実行・コンパイル)。
-    点検の知らせ(lib/点検.suru の 知らせJSON化する)と同じ形"""
+    点検の知らせ(lib/点検.suru の 知らせJSON化する)と同じ形。
+    型の検査がいっしょに見つけた残りの間違い(e.others)も、1行に1つずつ続ける(#262)"""
+    kind = getattr(e, "kind", None) or kind
+    return "\n".join(_error_json_one(x, kind, path) for x in [e, *getattr(e, "others", [])])
+
+
+def _error_json_one(e: "SuruError", kind: str, path: str) -> str:
     import json
 
     kind = getattr(e, "kind", None) or kind
@@ -143,7 +149,12 @@ def error_json(e: "SuruError", kind: str = "実行", path: str = "") -> str:
 
 
 def format_error(e: "SuruError", source: str | None = None) -> str:
-    """エラーの文と、分かれば該当する行と位置の印(^)を返す"""
+    """エラーの文と、分かれば該当する行と位置の印(^)を返す。
+    型の検査がいっしょに見つけた残りの間違い(e.others)も続ける(#262)"""
+    return "\n".join(_format_error_one(x, source) for x in [e, *getattr(e, "others", [])])
+
+
+def _format_error_one(e: "SuruError", source: str | None) -> str:
     out = f"エラー: {e}"
     src = getattr(e.line, "src", None)
     if src:
