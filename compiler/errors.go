@@ -62,6 +62,33 @@ type Fix struct {
 	Kind, Old, New string
 }
 
+// FixEdit は直し方の候補を、ファイルの中の置きかえにしたもの。Line 行の Col 列から EndCol 列の手前までを Text にする(列は文字で数える)
+type FixEdit struct {
+	Line, Col, EndCol int
+	Text              string
+}
+
+// FixEdits は e の直し方の候補のうち、lines(ファイルの中身の行)と照らして合うものを置きかえにする。
+// --json の fixes と、言語サーバーのクイックフィックス(suru-ls)で使う
+func FixEdits(e *SuruError, lines []string) []FixEdit {
+	var out []FixEdit
+	for _, f := range e.Fixes {
+		if f.Kind == "先頭" {
+			out = append(out, FixEdit{1, 1, 1, f.New})
+			continue
+		}
+		line, col := e.Line.Line, e.Line.Col
+		if line <= 0 || line > len(lines) || col <= 0 {
+			continue
+		}
+		rs, old := []rune(lines[line-1]), []rune(f.Old)
+		if col-1+len(old) <= len(rs) && string(rs[col-1:col-1+len(old)]) == f.Old {
+			out = append(out, FixEdit{line, col, col + len(old), f.New})
+		}
+	}
+	return out
+}
+
 // errorFixes は fixes の JSON(suru.py の error_fixes と同じ)。合う候補がなければ ""
 func errorFixes(e *SuruError, path string) string {
 	if len(e.Fixes) == 0 || path == "" {
@@ -71,24 +98,9 @@ func errorFixes(e *SuruError, path string) string {
 	if err != nil {
 		return ""
 	}
-	lines := strings.Split(string(data), "\n")
 	var items []string
-	item := func(line, col, endCol int, text string) string {
-		return fmt.Sprintf(`{"line":%d,"column":%d,"end_line":%d,"end_column":%d,"text":%s}`, line, col, line, endCol, jsonString(text))
-	}
-	for _, f := range e.Fixes {
-		if f.Kind == "先頭" {
-			items = append(items, item(1, 1, 1, f.New))
-			continue
-		}
-		line, col := e.Line.Line, e.Line.Col
-		if line <= 0 || line > len(lines) || col <= 0 {
-			continue
-		}
-		rs, old := []rune(lines[line-1]), []rune(f.Old)
-		if col-1+len(old) <= len(rs) && string(rs[col-1:col-1+len(old)]) == f.Old {
-			items = append(items, item(line, col, col+len(old), f.New))
-		}
+	for _, f := range FixEdits(e, strings.Split(string(data), "\n")) {
+		items = append(items, fmt.Sprintf(`{"line":%d,"column":%d,"end_line":%d,"end_column":%d,"text":%s}`, f.Line, f.Col, f.Line, f.EndCol, jsonString(f.Text)))
 	}
 	if len(items) == 0 {
 		return ""

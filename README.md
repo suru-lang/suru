@@ -1417,6 +1417,7 @@ C引数 とは 「-I${ROS_PREFIX}/include/rcl」
 1. **`--json` errors get `fixes`.** A mistake that can be fixed mechanically gets `fixes`, a list of suggested fixes. Each one replaces the text from `line`・`column` up to (not including) `end_line`・`end_column` (lines and characters count from 1, and a full-width character is one) with `text`. When the start and the end are the same, it is an insertion. Without a suggestion there is no `fixes`.
 2. **Two kinds of suggestions for now.** When a name of 「標準」 or another file that isn't loaded is used, the fix adds the line `「標準」 を 読み込んで 使う` at the top of the file. A typo of a nearby name (「…のことですか」) replaces that name. Verbs are written conjugated, so when both names end in 「する」 or 「である」 only the stem is replaced (`表示し` of `表示しして` → `表示`).
 3. **Checked against the file first.** A fix is given only when the text it replaces is really at the error's position. Mistakes inside libraries get none. The Python version and the Go version (`suruc`) give the same JSON.
+4. **Quick fixes in VS Code.** The language server `suru-ls` offers the same suggestions as light-bulb quick fixes on the error (「先頭に「…」を足す」 adds a line at the top, 「「…」を「…」に直す」 replaces a name). It checks them against the text in the editor, even before the file is saved.
 
 ### The steps below and 以上
 

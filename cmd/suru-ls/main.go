@@ -90,6 +90,36 @@ type document struct {
 	analysis    *compiler.Analysis
 	completions []compiler.Completion
 	lint        []lintNote // 点検の知らせ(開いたときと保存したときに調べ直す)
+	fixes       []errorFix // 間違いの直し方の候補(クイックフィックスにする)
+}
+
+// errorFix は間違い(message・range の診断)を直すクイックフィックス
+type errorFix struct {
+	message string
+	rng     rng
+	title   string
+	edit    rng
+	text    string
+}
+
+// errorFixes は間違い e の直し方の候補を、このファイルの中身と照らしてクイックフィックスにする(#267)
+func errorFixes(d *document, e *compiler.SuruError, r rng) []errorFix {
+	if e.Line.File != "" || e.Origin != nil {
+		return nil // 読み込んだファイルの中の間違いは、このファイルでは直せない
+	}
+	var out []errorFix
+	for _, f := range compiler.FixEdits(e, d.lines) {
+		title := ""
+		if f.Line == 1 && f.Col == 1 && f.EndCol == 1 {
+			title = "先頭に「" + strings.TrimRight(f.Text, "\n") + "」を足す"
+		} else {
+			old := string([]rune(lineText(d.lines, f.Line))[f.Col-1 : f.EndCol-1])
+			title = "「" + old + "」を「" + f.Text + "」に直す"
+		}
+		edit := rng{toUTF16(d.lines, f.Line, f.Col), toUTF16(d.lines, f.Line, f.EndCol)}
+		out = append(out, errorFix{e.Message, r, title, edit, f.Text})
+	}
+	return out
 }
 
 func (s *server) send(m message) {
@@ -250,6 +280,7 @@ func (s *server) update(uri, text string, relint bool) {
 			r = wordRange(d.analysis, d.lines, e.Line.Line, e.Line.Col)
 		}
 		diags = append(diags, map[string]any{"range": r, "severity": 1, "source": "する", "message": e.Message})
+		d.fixes = append(d.fixes, errorFixes(d, e, r)...)
 	}
 	diags = append(diags, lintDiagnostics(d)...)
 	s.notify("textDocument/publishDiagnostics", map[string]any{"uri": uri, "diagnostics": diags})
@@ -524,9 +555,10 @@ func (s *server) handle(m message) {
 			} `json:"textDocument"`
 			Context struct {
 				Diagnostics []struct {
-					Range  rng    `json:"range"`
-					Source string `json:"source"`
-					Code   any    `json:"code"`
+					Range   rng    `json:"range"`
+					Source  string `json:"source"`
+					Code    any    `json:"code"`
+					Message string `json:"message"`
 				} `json:"diagnostics"`
 			} `json:"context"`
 		}
@@ -534,6 +566,18 @@ func (s *server) handle(m message) {
 		actions := []any{}
 		if d := s.docs[p.TextDocument.URI]; d != nil {
 			for _, g := range p.Context.Diagnostics {
+				if g.Source == "する" {
+					for _, f := range d.fixes {
+						if f.message == g.Message && f.rng == g.Range {
+							actions = append(actions, map[string]any{
+								"title": f.title, "kind": "quickfix", "isPreferred": true,
+								"edit": map[string]any{"changes": map[string]any{
+									p.TextDocument.URI: []any{map[string]any{"range": f.edit, "newText": f.text}}}},
+							})
+						}
+					}
+					continue
+				}
 				rule, _ := g.Code.(string)
 				if g.Source != "点検" || rule == "" {
 					continue
