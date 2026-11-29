@@ -584,6 +584,7 @@ x を y で 累乗する とは 外部の「pow」
 | `d を n で 時間内の秒数加算する`, `日数加算する`, `月数加算する`, `年数加算する` | The date-time moved forward by n (the end of a month is clamped: one month after January 31 is February 29 or 28) |
 | `a から b を 時間内の日数差にする`, `a から b を 時間内の秒数差にする` | Difference in dates, difference in times |
 | `d を 時間内の日付文字列にする`, `時刻文字列にする`, `国際書式にする` | 「2026-11-22」, 「19:31:12」, 「2026-11-22T19:31:12+09:00」 |
+| `s を 時間内の国際書式読取する` | Reads an ISO 8601 string like 「2026-11-22T19:31:12+09:00」 (also 「2026-11-22」, without seconds, with a space for T; no offset means UTC; a fraction of a second is dropped) as `（日時 と 文字列） の 成否`. A date or time that doesn't exist is a 失敗 with the reason |
 | `d を 「%Y年%m月%d日（%a）」 で 時間内の書式にする` | The string with %Y %m %d %H %M %S %a (weekday) %z (offset) replaced |
 | `d を 時間内の和暦にする` | 「令和元年5月1日」 (Japanese era; before the calendar reform of Meiji 6, the Western year) |
 
