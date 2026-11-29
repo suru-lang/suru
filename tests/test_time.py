@@ -1,5 +1,6 @@
 """lib/時間.suru のテスト: インタプリタとコンパイルしたバイナリで同じ結果になるか"""
 
+import datetime
 import os
 import pathlib
 import subprocess
@@ -91,6 +92,18 @@ CLOCK = """「時間」 を 読み込んで 使う
 試す
 """
 
+# 文字列から日時を読む(#262 段階3)。時刻は Python の datetime.fromisoformat と比べる
+PARSE_GOOD = ['2026-11-27T09:05:00+09:00', '2026-11-27', '2026-11-27T09:05', '2026-11-27 09:05:07Z', '2026-11-27t09:05:07.123456-05:30', '2024-02-29T23:59:59+0900', '2026-11-27T09:05:00+09', '1970-01-01T00:00:00Z']
+PARSE_BAD = [('2026-02-30', 'その月にない日です'), ('2026-13-01', '月は 1 から 12 までです'), ('2026/11/27', '月の前は - です'), ('2026-11-27T24:00:00', 'その時刻はありません'), ('2026-11-27T09:05:00+9', '時差の時は数字2つで書きます'), ('26-11-27', '年は数字4つで書きます'), ('2026-11-27X09:05', '時の前は T か t か 空白 です'), ('2026-11-27T09:05:00+09:00x', '時差は Z か +09:00 のように書きます'), ('', '年は数字4つで書きます')]
+
+PARSE = """「時間」 を 読み込む
+「標準」 を 読み込んで 使う
+（日時 と 文字列） の 成否 を 見るする は 文字列
+（d の 成功） を 見るする とは （d を 時間内の国際書式にする） + 「 」 + （d を 時間内の時刻にして 文字列化する）
+（e の 失敗） を 見るする とは e
+""" + "".join(f"「{s}」 を 時間内の国際書式読取して 見るして 表示する\n" for s in PARSE_GOOD + [s for s, _ in PARSE_BAD])
+
+
 FAIL_SLEEP = "「時間」 を 読み込む\n-1 を 時間内の待機する\n"
 
 
@@ -128,3 +141,21 @@ def test_待てない時間(tmp_path):
     for r in run_both(FAIL_SLEEP, tmp_path):
         assert r.returncode == 1
         assert "待つのに失敗しました(Invalid argument)" in r.stderr
+
+
+def _iso(s: str) -> str:
+    """Python で読んだ日時を、国際書式にする と同じ書き方と時刻にする(小数の秒は捨てる)"""
+    d = datetime.datetime.fromisoformat(s.replace("t", "T").replace("z", "Z"))
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=datetime.timezone.utc)
+    d = d.replace(microsecond=0)
+    text = d.isoformat().replace("+00:00", "Z")
+    return f"{text} {int(d.timestamp())}"
+
+
+def test_文字列から日時を読む(tmp_path):
+    want = "".join(_iso(s) + "\n" for s in PARSE_GOOD)
+    want += "".join(f"日時『{s}』を読めません({why})\n" for s, why in PARSE_BAD)
+    for r in run_both(PARSE, tmp_path):
+        assert r.returncode == 0, r.stderr
+        assert r.stdout == want
