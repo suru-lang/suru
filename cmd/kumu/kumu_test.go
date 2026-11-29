@@ -71,10 +71,14 @@ func TestNewAndInit(t *testing.T) {
 	if rc := k.run([]string{"新規", "挨拶"}); rc != 0 {
 		t.Fatalf("新規 が失敗: %s", errb)
 	}
-	for _, f := range []string{"組.suru", "本体.suru", ".gitignore"} {
+	for _, f := range []string{"組.suru", "本体.suru", ".gitignore", "CLAUDE.md", "AGENTS.md"} {
 		if _, err := os.Stat(filepath.Join(dir, "挨拶", f)); err != nil {
 			t.Errorf("%s がない", f)
 		}
+	}
+	// AI の道具への案内は、入れた する の手引きを指す(#262)
+	if b, _ := os.ReadFile(filepath.Join(dir, "挨拶", "AGENTS.md")); !strings.Contains(string(b), "suru --手引き") {
+		t.Errorf("AGENTS.md が手引きを指していない: %q", b)
 	}
 	if rc := k.run([]string{"new", "挨拶"}); rc != 1 || !strings.Contains(errb.String(), "既にあります") {
 		t.Errorf("同じ名前でもう一度作れてしまう: %s", errb)

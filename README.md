@@ -57,7 +57,7 @@ suruc --ll examples/basic.suru     # emit only the LLVM IR
 
 ```sh
 go install github.com/suru-lang/suru/cmd/kumu@latest   # or go build ./cmd/kumu in a cloned folder
-kumu 新規 挨拶      # create 組.suru, 本体.suru and .gitignore in 挨拶/ (new)
+kumu 新規 挨拶      # create 組.suru, 本体.suru, .gitignore, CLAUDE.md and AGENTS.md in 挨拶/ (new)
 cd 挨拶
 kumu 実行           # build 出力/挨拶 and run it (run; arguments after -- go to the program)
 kumu 作る           # only build 出力/挨拶 (build; -O0 to -O3 and --検査なし work too)
@@ -1385,6 +1385,11 @@ C引数 とは 「-I${ROS_PREFIX}/include/rcl」
 
 1. **A guide for AI to read first is in [docs/AIの手引き.md](docs/AIの手引き.md).** It gathers the essentials of the grammar, common mistakes and how to fix them, and how to run checks, lint and tests, in one file (in Japanese). `CLAUDE.md` and `AGENTS.md` point to it.
 2. **The guide's code examples are verified by tests.** `tests/test_ai_guide.py` checks that ` ```suru ` examples pass the type check and that ` ```suru-誤り ` examples are errors, so the guide doesn't drift from the language.
+
+### Reading the AI guide from an installed suru
+
+1. **`suru --手引き` prints the AI guide.** It is `docs/AIの手引き.md`, so people who installed Suru with pip or Homebrew (who don't have the repository) can hand it to an AI too (`--guide` works as well). The pip wheel puts it in `suru_data/docs/`, Homebrew in `libexec/docs/`, and the Go `suruc --手引き` prints the copy embedded when it was built (#262).
+2. **`kumu 新規` writes `CLAUDE.md` and `AGENTS.md`.** They say the project is written in Suru, to read `suru --手引き` (or `suruc --手引き`) first, and how to check, test, lint and format (`suru --検査 --json`, `kumu 試験`, `kumu 点検`, `kumu 整える`). The guide itself is not copied into the project, so it stays current when Suru is upgraded. `kumu 初期化` writes them too, leaving files that already exist as they are.
 
 ### The steps below and 以上
 

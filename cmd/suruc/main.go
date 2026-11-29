@@ -14,6 +14,7 @@
 //	suruc --共有ライブラリ prog.suru -o libprog.so  # 他の言語から呼べる共有ライブラリ(#208)
 //	suruc --実行 prog.suru 引数…  # キャッシュにバイナリを作って、すぐ動かす(#229)
 //	suruc --点検 [--json] a.suru …  # 点検(lib/点検.suru)で調べる(suru --点検 と同じ。#250)
+//	suruc --手引き             # AI の手引き(docs/AIの手引き.md)を出す(suru --手引き と同じ。#262)
 package main
 
 import (
@@ -38,6 +39,7 @@ var version = "0.13.2"
 const usage = "使い方: suruc [--ll] [--検査 | --検査なし | --展開] [--共有ライブラリ] [--json] [-O0|-O1|-O2|-O3] [--対象 基板] プログラム.suru [-o 出力]\n" +
 	"       suruc --試験 [-O0|-O1|-O2|-O3] ファイルかフォルダ … [名前 …]\n" +
 	"       suruc --文書 [--json] [--出力 フォルダ] ファイルかフォルダ …\n" +
+	"       suruc --手引き\n" +
 	"       suruc --実行 [--検査なし] [--json] [-O0|-O1|-O2|-O3] プログラム.suru 引数 …"
 
 // runTests は「suruc --試験 ファイルかフォルダ … [名前 …]」(#193): 試験のまとまり・例・「…試験する」を、
@@ -112,6 +114,10 @@ func run(args []string) int {
 			return 2
 		}
 		return runLint(append([]string{"--整える"}, args[1:]...)) // 点検と同じバイナリで空白を整える(#250)
+	}
+	if len(args) >= 1 && (args[0] == "--手引き" || args[0] == "--guide") {
+		fmt.Print(suru.Guide) // AI の手引き(#262)
+		return 0
 	}
 	if len(args) >= 1 && (args[0] == "--文書" || args[0] == "--doc") {
 		return compiler.DocCommand(args[1:], os.Stdout, os.Stderr) // API ドキュメント(#209)
