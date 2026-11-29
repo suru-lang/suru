@@ -1901,7 +1901,35 @@ func (c *Checker) unknownName(name string, env *TEnv, line Pos) {
 	if ctor != "" {
 		c.fail(line, "「"+name+"」は定義されていません("+ctor+")")
 	}
-	c.fail(line, "「"+displayName(name)+"」は定義されていません"+c.unknownHint(name, env))
+	e := c.err(line, "「"+displayName(name)+"」は定義されていません"+c.unknownHint(name, env))
+	e.Fixes = c.unknownFixes(name, env)
+	panic(e)
+}
+
+// unknownFixes は定義のない名前のエラーの直し方の候補(--json の fixes、#267。suru_check.py の unknown_fixes と同じ)。
+// 動詞は活用しても語幹は同じなので、「する」「である」で終わる名前どうしは語幹を置きかえる
+func (c *Checker) unknownFixes(name string, env *TEnv) []Fix {
+	if strings.ContainsAny(name, "+-*/%^<>=＋－＊／×÷") {
+		return nil
+	}
+	if lib := missingLib(name); lib != "" {
+		return []Fix{{Kind: "先頭", New: "「" + lib + "」 を 読み込んで 使う\n"}}
+	}
+	close := c.unknownClose(name, env)
+	if close == "" {
+		return nil
+	}
+	old, repl := displayName(name), close
+	for _, suffix := range []string{"する", "である"} {
+		if strings.HasSuffix(old, suffix) && strings.HasSuffix(repl, suffix) {
+			old, repl = strings.TrimSuffix(old, suffix), strings.TrimSuffix(repl, suffix)
+			break
+		}
+	}
+	if old == "" {
+		return nil
+	}
+	return []Fix{{Kind: "置換", Old: old, New: repl}}
 }
 
 // ctorHint は形の名前に「にする」を付けて関数として使ったときの案内(#155)
@@ -1921,14 +1949,30 @@ func (c *Checker) unknownHint(name string, env *TEnv) string {
 	if strings.ContainsAny(name, "+-*/%^<>=＋－＊／×÷") {
 		return "(演算子の前後に空白を入れてください。詰めて書くと1つの名前になります)"
 	}
+	if lib := missingLib(name); lib != "" {
+		return "(「" + lib + "」 を 読み込んで 使う と書くと使えます)"
+	}
+	if close := c.unknownClose(name, env); close != "" {
+		return "(「" + close + "」のことですか)"
+	}
+	return ""
+}
+
+// missingLib は、組み込みの名前を読み込んでいない lib/ のファイル(「標準」など)が持っていれば、そのファイルの名前
+func missingLib(name string) string {
 	for _, lib := range []string{StdPath, NetPath, ThreadPath} {
 		for _, b := range libPrimitives(lib) {
 			if b.Name == name {
 				base := filepath.Base(strings.TrimPrefix(lib, embeddedLibPrefix))
-				return "(「" + strings.TrimSuffix(base, SourceSuffix) + "」 を 読み込んで 使う と書くと使えます)"
+				return strings.TrimSuffix(base, SourceSuffix)
 			}
 		}
 	}
+	return ""
+}
+
+// unknownClose は打ち間違いと思われる名前に一番近い、見える名前(なければ "")
+func (c *Checker) unknownClose(name string, env *TEnv) string {
 	known := map[string]bool{}
 	for k := range builtinCalls {
 		known[k] = true
@@ -1949,10 +1993,7 @@ func (c *Checker) unknownHint(name string, env *TEnv) string {
 			}
 		}
 	}
-	if close := closestName(name, known); close != "" {
-		return "(「" + close + "」のことですか)"
-	}
-	return ""
+	return closestName(name, known)
 }
 
 // editDistance は文字ごとの編集距離(足す・消す・置きかえる)

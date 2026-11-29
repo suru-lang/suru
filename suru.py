@@ -142,10 +142,33 @@ def _error_json_one(e: "SuruError", kind: str, path: str) -> str:
             "kind": kind,
             "rule": None,
             "message": e.message + getattr(e, "lib_where", ""),
+            **({"fixes": fixes} if (fixes := error_fixes(e, src or path)) else {}),
         },
         ensure_ascii=False,
         separators=(",", ":"),
     )
+
+
+def error_fixes(e: "SuruError", path: str) -> list:
+    """エラーの直し方の候補(#267): 置きかえる範囲(行と文字目、終わりは含まない)と文字。
+    検査が付けた候補(e.fixes)を、ファイルの中身と照らして、合うものだけ出す(ライブラリの中のエラーには付けない)"""
+    fixes = getattr(e, "fixes", None)
+    if not fixes or not path or getattr(e, "lib_where", ""):
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    except OSError:
+        return []
+    out = []
+    for kind, old, new in fixes:
+        if kind == "先頭":
+            out.append({"line": 1, "column": 1, "end_line": 1, "end_column": 1, "text": new})
+            continue
+        line, col = int(e.line or 0), e.col or 0
+        if 0 < line <= len(lines) and col > 0 and lines[line - 1][col - 1 : col - 1 + len(old)] == old:
+            out.append({"line": line, "column": col, "end_line": line, "end_column": col + len(old), "text": new})
+    return out
 
 
 def format_error(e: "SuruError", source: str | None = None) -> str:
