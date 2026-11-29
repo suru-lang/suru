@@ -6,6 +6,7 @@
 使い方:
     python3 suru.py ファイル.suru     # ファイルを実行(トップレベルの式の値を表示)
     python3 suru.py                   # 対話モード(REPL)
+    python3 suru.py --手引き          # AI の手引き(docs/AIの手引き.md)を出す
 """
 from __future__ import annotations
 
@@ -8953,6 +8954,8 @@ LINT_FLAGS = ("--点検", "--lint")  # lib/点検.suru(する で書いた点検
 FORMAT_FLAGS = ("--整える", "--format")  # lib/整形.suru で空白を整える(点検と同じバイナリ。#250)
 TEST_FLAGS = ("--試験", "--test")  # 試験のまとまり・例・「…試験する」を動かす(#193)
 JSON_FLAGS = ("--json", "--JSON")  # エラーと点検の知らせを1行に1つの JSON で出す
+GUIDE_FLAGS = ("--手引き", "--guide")  # AI の手引き(docs/AIの手引き.md)を出す(#262)
+GUIDE_URL = "https://github.com/suru-lang/suru/blob/main/docs/AIの手引き.md"
 LINT_SOURCE = "「点検」 を 読み込む\n点検内の点検実行する\n"
 
 
@@ -9275,11 +9278,30 @@ RECURSION_LIMIT = 1_000_000 if sys.version_info >= (3, 12) else 10000
 DEEP_RECURSION_MESSAGE = "再帰が深すぎます(もっと深い再帰は、suruc か suru --翻訳 でコンパイルすると動きます)"
 
 
+def print_guide() -> int:
+    """AI の手引きを出す。リポジトリでは docs/ の、pip で入れたときは suru_data/docs/ のもの。
+    なければ同梱の suruc(手引きを埋め込んでいる)に任せる"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for base in (here, os.path.join(here, "suru_data")):
+        path = os.path.join(base, "docs", "AIの手引き.md")
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                sys.stdout.write(f.read())
+            return 0
+    suruc = bundled_suruc()
+    if suruc:
+        return subprocess_call([suruc, "--手引き"])
+    print(f"AI の手引きが見つかりません({GUIDE_URL} にあります)", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str]) -> int:
     sys.setrecursionlimit(RECURSION_LIMIT)
     if len(argv) >= 2 and argv[1] in ("--version", "--版"):
         print(f"する {__version__}")
         return 0
+    if len(argv) >= 2 and argv[1] in GUIDE_FLAGS:
+        return print_guide()
     if len(argv) >= 2 and argv[1] in COMPILE_FLAGS:
         suruc = bundled_suruc()
         if suruc:  # 同じ IR を出す Go 版のほうが速い

@@ -346,6 +346,22 @@ const mcuEntryTemplate = `「マイコン」 を 読み込んで 使う
 `
 const gitignoreTemplate = "/" + OutDir + "/\n"
 
+// aiGuideTemplate は AI の道具(Claude Code・Codex など)への案内。CLAUDE.md と AGENTS.md に同じものを書く(#262)。
+// 手引きはプロジェクトに写さず、入れた する から読ませる(する を上げれば手引きも新しくなる)
+const aiGuideTemplate = `# AI の道具のための案内
+
+このプロジェクトは、日本語のプログラミング言語「する」で書いています。
+
+- 「する」のプログラムを書く・直すときは、先に ` + "`suru --手引き`" + `(または ` + "`suruc --手引き`" + `)で AI の手引きを読みます。文法の要点・よくある間違い・検査と試験の流し方があります(https://github.com/suru-lang/suru/blob/main/docs/AIの手引き.md)。
+- 間違いは ` + "`suru --検査 --json ファイル.suru`" + ` で、1行に1つの JSON にして読めます。
+- 試験は ` + "`kumu 試験`" + `、点検(linter)は ` + "`kumu 点検`" + `、空白の乱れは ` + "`kumu 整える`" + ` で直せます。
+`
+
+// aiFiles は雛形に足す AI の道具への案内のファイル
+func aiFiles() []struct{ name, body string } {
+	return []struct{ name, body string }{{"CLAUDE.md", aiGuideTemplate}, {"AGENTS.md", aiGuideTemplate}}
+}
+
 // CreateProject は dir に雛形を書く。fresh なら dir は新しく作る(既にあればエラー)
 func CreateProject(dir, name string, fresh bool, target string) error {
 	if err := checkName(name); err != nil {
@@ -370,7 +386,7 @@ func CreateProject(dir, name string, fresh bool, target string) error {
 		return fmt.Errorf("「%s」は既にあります", filepath.Join(dir, ConfigName))
 	}
 	if target == WebTarget {
-		return writeFiles(dir, webFiles(name))
+		return writeFiles(dir, append(webFiles(name), aiFiles()...))
 	}
 	if target == SharedTarget {
 		files := []struct{ name, body string }{
@@ -381,7 +397,7 @@ func CreateProject(dir, name string, fresh bool, target string) error {
 		if fresh {
 			files = append(files, struct{ name, body string }{filepath.Join(TestDir, "例"+compiler.SourceSuffix), sharedTestTemplate(name)})
 		}
-		return writeFiles(dir, files)
+		return writeFiles(dir, append(files, aiFiles()...))
 	}
 	if target != "" {
 		if _, err := mcu.Lookup(target); err != nil {
@@ -404,7 +420,7 @@ func CreateProject(dir, name string, fresh bool, target string) error {
 		}
 		files = append(files, struct{ name, body string }{filepath.Join(TestDir, "例"+compiler.SourceSuffix), testTemplate})
 	}
-	return writeFiles(dir, files)
+	return writeFiles(dir, append(files, aiFiles()...))
 }
 
 // writeFiles は雛形のファイルを書く(初期化では、今あるファイルはそのまま)

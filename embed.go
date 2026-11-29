@@ -20,3 +20,8 @@ var Runtime []byte
 //
 //go:embed runtime/avr/suru_avr.c
 var RuntimeAVR []byte
+
+// Guide は AI の手引き(suruc --手引き で出す。#262)
+//
+//go:embed docs/AIの手引き.md
+var Guide string
