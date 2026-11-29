@@ -4,6 +4,12 @@
 
 Changes to Suru itself (`suru`, `suruc`, `suru-ls`, `kumu` and the bundled `lib/`). Versions before 0.7.0 are listed on [GitHub Releases](https://github.com/suru-lang/suru/releases). The VS Code extension has its own version.
 
+## Unreleased
+
+### Fixed
+
+1. **Windows: files with Japanese names can be opened.** On Windows, compiled programs call the runtime library's UTF-8 versions of `fopen`, `access`, `unlink`, `mkdir`, `opendir`, `getcwd`, `getenv`, `system`, `popen`, `mkstemp` and others, which convert the path to UTF-16 and call the W functions (`_wfopen` and so on). The program's arguments are read as UTF-8 too. Before, these read the path in the system code page, so 「ファイル」 couldn't find a file like `取得時刻.txt` after writing it, and a `%TEMP%` under a Japanese user name didn't work (README "Building programs for Windows", #259).
+
 ## 0.13.1
 
 ### Fixed

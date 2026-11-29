@@ -1089,7 +1089,7 @@ func (c *Compiler) externBody(name string, params []Param, ext *Extern) genBody 
 		}
 	}
 	if ext.Pointer == "" {
-		decl := "declare " + ret + " @" + ext.Symbol + "(" + strings.Join(ps, ", ") + ")"
+		decl := "declare " + ret + " @" + cSymbol(ext.Symbol) + "(" + strings.Join(ps, ", ") + ")"
 		if prev, ok := c.ffiDecls[ext.Symbol]; ok && prev != decl {
 			first := c.ffiWhere[ext.Symbol]
 			raise(ext.Line, "外部の関数「"+ext.Symbol+"」が違う型で2回宣言されています"+
@@ -1104,7 +1104,7 @@ func (c *Compiler) externBody(name string, params []Param, ext *Extern) genBody 
 	fname := c.cstr(name)
 	call := func(sc *scope, fg *fnGen) string {
 		var args []string
-		fn := "@" + ext.Symbol
+		fn := "@" + cSymbol(ext.Symbol)
 		for i, p := range params {
 			t := ext.Params[i]
 			v := c.varValue(p.Name, sc, fg, ext.Line)

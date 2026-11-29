@@ -1429,7 +1429,7 @@ n を 報告する とは 以下の手順です
 
 1. **`suruc`・`suru --翻訳`・`kumu 作る` が Windows の .exe を作る。** Windows では Windows 向けに作ります。ほかの OS でも、環境変数 `SURU_TARGET`(`x86_64-w64-mingw32` など)を付けると clang の `--target` に渡し、その OS 向けに作ります。名前には `.exe` を付けます(`-o 窓` なら `窓.exe`、`kumu 作る` なら `出力/名前.exe`)。道具は MSYS2 の clang(MinGW-w64)です。
 2. **作った .exe はほかの DLL なしで動く。** winpthreads は中に入れ、Winsock2(`-lws2_32`)を足します。ライブラリが Linux 向けに書く `dl`・`rt`・`pthread` は Windows では飛ばし、rpath も書きません。
-3. **Windows でもファイルの道や文字は UTF-8。** `windres`(`x86_64-w64-mingw32-windres`・`llvm-windres`・`windres`)があれば、使う文字コードを UTF-8 にする印(マニフェスト)を .exe に埋め込みます。日本語のファイル名も C の関数のままで扱えます。印は一度だけ作ってキャッシュに置きます。
+3. **Windows でもファイルの道や文字は UTF-8。** Windows のふつうの C の関数は道をシステムのコードページ(英語の Windows は 1252、日本語は 932)で読むので、Windows ではコンパイラが外部の関数の `fopen`・`access`・`unlink`・`remove`・`rename`・`mkdir`・`rmdir`・`chdir`・`opendir`・`readdir`・`closedir`・`getcwd`・`getenv`・`system`・`popen`・`mkstemp` の代わりに、実行時ライブラリの `rt_w_fopen` などを呼びます。これらは UTF-8 を UTF-16 にして W の関数(`_wfopen` など)を呼び、プログラムの引数も `GetCommandLineW` から読みます。そのため、システムのコードページによらず、日本語のファイルやフォルダの名前、引数、環境変数(日本語のユーザー名の `%TEMP%` など)を扱えます(#259)。`windres`(`x86_64-w64-mingw32-windres`・`llvm-windres`・`windres`)があれば、ライブラリが呼ぶほかの C の関数のために、使う文字コードを UTF-8 にする印(マニフェスト)も .exe に埋め込みます。印は一度だけ作ってキャッシュに置きます。`tests/test_japanese_paths.py` が、マニフェストなしで Windows の CI で確かめます。
 4. **点検はいつも手元向けに作る。** 点検のバイナリ(`suru --点検`・`kumu 点検`・言語サーバー)は手元で動かすものなので、`SURU_TARGET` を見ません。
 5. **インタプリタも Windows で起動する。** `suru.py` は Windows では `fcntl` を読み込まず、外部のライブラリは `名前.dll` を探します(`c`・`m` は `msvcrt`)。C の関数を呼ぶ標準ライブラリは「Windows の標準ライブラリ」にあります(今はコンパイルしたプログラムだけ)。
 6. **`tests/test_windows.py` で確かめる。** `SURU_TARGET=x86_64-w64-mingw32` で `suruc`・`suru --翻訳`・`kumu 作る` で .exe を作り、wine で動かします。

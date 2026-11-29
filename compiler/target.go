@@ -24,3 +24,20 @@ func TargetWindows() bool {
 
 // windowsNoLibs は Windows にはなく C の標準のライブラリに入っているものと、作るときに必ず入れる pthread
 var windowsNoLibs = map[string]bool{"dl": true, "rt": true, "pthread": true}
+
+// windowsWide は Windows 向けに作るとき、実行時ライブラリの rt_w_ の名前に付け替える外部の C の関数(#259)。
+// Windows のこれらの関数は、道や命令の文字をシステムのコードページで読むので、日本語の名前のファイルを扱えない。
+// 実行時ライブラリの rt_w_fopen などは UTF-8 を UTF-16 にして W の関数(_wfopen など)を呼ぶ(suru_compile.py の WINDOWS_WIDE と同じ)
+var windowsWide = map[string]bool{
+	"fopen": true, "access": true, "unlink": true, "remove": true, "rename": true, "mkdir": true, "rmdir": true,
+	"chdir": true, "opendir": true, "readdir": true, "closedir": true, "getcwd": true, "getenv": true,
+	"system": true, "popen": true, "mkstemp": true,
+}
+
+// cSymbol は外部の関数を呼ぶときの C の名前(Windows 向けなら、道を扱うものは rt_w_ の名前)
+func cSymbol(sym string) string {
+	if windowsWide[sym] && TargetWindows() {
+		return "rt_w_" + sym
+	}
+	return sym
+}

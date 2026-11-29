@@ -306,3 +306,45 @@ def test_Windows_でまだ使えないものはエラーにする(tmp_path, rt_o
     r = subprocess.run(["wine", str(tmp_path / "まだ.exe")], capture_output=True, env=wine_env, timeout=180)
     assert r.returncode == 1
     assert want in r.stderr.decode("utf-8")
+
+
+# --- 日本語の名前のファイル・引数・環境変数(#259) ---
+
+JAPANESE_PATHS = """「ファイル」 を 読み込む
+「環境」 を 読み込む
+「標準」 を 読み込んで 使う
+
+始める とは 以下の手順です
+  「日本語のフォルダ」 を ファイル内のフォルダ作成します
+  道 とは 「日本語のフォルダ/取得時刻.txt」
+  「あいう」 を 道 へ ファイル内の書出します
+  （道 を ファイル内の存在確認した 結果） を 表示します
+  （道 を ファイル内の読込した 結果） を 表示します
+  （「日本語のフォルダ」 を ファイル内のフォルダ確認した 結果） を 表示します
+  引数取得した 結果 を 表示します
+  （「SURU_JP_TEST」 を 環境内の環境変数取得した 結果） を 表示します
+  道 を ファイル内の削除します
+  （道 を ファイル内の存在確認した 結果） を 表示します
+  以上です
+始める
+"""
+
+
+@pytest.mark.skipif(not WINE, reason="wine がない")
+def test_Windows_で日本語の名前のファイルを扱える(tmp_path, rt_obj, wine_env):
+    # UTF-8 のマニフェストなしで作る。wine の C.UTF-8 ではシステムのコードページが 1252 なので、
+    # A の関数のままでは日本語の名前が化ける(rt_w_fopen などで W の関数を呼ぶので化けない)
+    env = _cross_env(tmp_path)
+    src = tmp_path / "日本語.suru"
+    src.write_text(JAPANESE_PATHS, encoding="utf-8")
+    r = subprocess.run([sys.executable, str(ROOT / "suru_compile.py"), "--ll", str(src)], capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stderr
+    exe = tmp_path / "日本語.exe"
+    r = subprocess.run(["clang", f"--target={TARGET}", "-O1", "-w", str(tmp_path / "日本語.ll"), str(rt_obj),
+                        "-static", "-lpthread", "-lws2_32", "-o", str(exe)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    r = subprocess.run(["wine", str(exe), "引数あ", "い"], capture_output=True, env=dict(wine_env, SURU_JP_TEST="値です"),
+                       cwd=tmp_path, timeout=180)
+    out = r.stdout.decode("utf-8").replace("\r\n", "\n")
+    assert (r.returncode, out) == (0, "真\nあいう\n真\n（「引数あ」 と 「い」）\n値です\n偽\n"), r.stderr.decode("utf-8", "replace")
+    assert (tmp_path / "日本語のフォルダ").is_dir()
