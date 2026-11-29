@@ -5686,6 +5686,7 @@ STD_PRIMITIVES = [
     Builtin("排他的論理和にする", [(WO, True), ("で", True)], lambda it, a, line: _bit_op("排他的論理和にする", a, line, lambda x, y: x ^ y)),
     Builtin("左シフトする", [(WO, True), ("で", True)], lambda it, a, line: _shift("左シフトする", a, line, lambda x, n: x << n)),
     Builtin("右シフトする", [(WO, True), ("で", True)], lambda it, a, line: _shift("右シフトする", a, line, lambda x, n: x >> n)),
+    Builtin("ビット反転する", [(WO, True)], lambda it, a, line: ~_int(a[WO], "「ビット反転する」の「を」", line)),
     Builtin("バイト列排他和にする", [(WO, True), ("で", True)], lambda it, a, line: _bytes_xor(a[WO], a["で"], line)),
 ]
 

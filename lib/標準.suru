@@ -17,7 +17,7 @@
 # - Reading and writing C memory as a given type (all actions): `p から 位置 で 符号付き32読取する`, `x を p へ 位置 で 符号付き32書込する` (the types are `符号付き8`, `符号付き16`, `符号付き32`, `符号付き64`, `符号なし8`, `符号なし16`, `符号なし32`, `符号なし64`, `単精度`, `小数`, `番地`, `真偽` (1 byte) and `C文字列` (a NUL-terminated string)), `p を n で 番地加算する` (the address n bytes ahead)
 # - C struct layouts: `見本 を 欄の型の一覧 で C形作成する`, `形 を 番号 で 中の形 に 入れ子設定する`, `形 を C大きさにする` (sizeof), `C揃えにする`, `形 を 番号 で C位置にする` (offsetof), `x を 形 で C直列化する`, `b を 形 で C復元する`, `p から 位置 で 形 を 構造体読取する` (action), `x を p へ 位置 で 形 に 構造体書込する` (action)
 # - `呼出場所取得する` (action): where your program calls the library function from (like 「「計算.suru」の6行目 3文字目」; empty if none)
-# - Bit operations (integers as two's complement): `a を b で ビット積にする` (AND), `a を b で ビット和にする` (OR), `a を b で 排他的論理和にする` (XOR), `x を n で 左シフトする`, `x を n で 右シフトする` (n is 0 to 63)
+# - Bit operations (integers as two's complement): `a を b で ビット積にする` (AND), `a を b で ビット和にする` (OR), `a を b で 排他的論理和にする` (XOR), `x を ビット反転する` (NOT), `x を n で 左シフトする`, `x を n で 右シフトする` (n is 0 to 63)
 # - `b を 鍵 で バイト列排他和にする`: each byte of b XOR the key repeated
 外部の「c」 を 読み込む
 

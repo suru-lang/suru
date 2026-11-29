@@ -223,6 +223,7 @@ func init() {
 	for _, n := range []string{"ビット積にする", "ビット和にする", "排他的論理和にする", "左シフトする", "右シフトする"} {
 		simple(n, []TParam{{WO, NUM}, {"で", NUM}}, NUM)
 	}
+	simple("ビット反転する", []TParam{{WO, NUM}}, NUM)
 	simple("バイト列排他和にする", []TParam{{WO, bytesT}, {"で", bytesT}}, bytesT)
 	prim("直列化する", []partReq{req(WO)}, func() Type {
 		return &TFun{Params: []TParam{{WO, newTVar()}}, Result: bytesT}

@@ -3286,6 +3286,7 @@ BI(m_len) { return mk_int(need_bytes(a[0], "「バイト長にする」の「を
 BI(m_band) { return mk_int(need_int(a[0], "「ビット積にする」の「を」", pos) & need_int(a[1], "「ビット積にする」の「で」", pos), pos); }
 BI(m_bor) { return mk_int(need_int(a[0], "「ビット和にする」の「を」", pos) | need_int(a[1], "「ビット和にする」の「で」", pos), pos); }
 BI(m_bxor) { return mk_int(need_int(a[0], "「排他的論理和にする」の「を」", pos) ^ need_int(a[1], "「排他的論理和にする」の「で」", pos), pos); }
+BI(m_bnot) { return mk_int(~need_int(a[0], "「ビット反転する」の「を」", pos), pos); }
 static int64_t shift_count(V v, const char *name, int32_t pos) {
     char what[64];
     snprintf(what, sizeof what, "「%s」の「で」", name);
@@ -5159,6 +5160,7 @@ static const BuiltinDef STD_PRIMITIVES[] = {
     {"排他的論理和にする", 2, P2_WO_DE, NULL, m_bxor},
     {"左シフトする", 2, P2_WO_DE, NULL, m_shl},
     {"右シフトする", 2, P2_WO_DE, NULL, m_shr},
+    {"ビット反転する", 1, P1_WO, NULL, m_bnot},
     {"バイト列排他和にする", 2, P2_WO_DE, NULL, m_bytes_xor},
     {"番地加算する", 2, P2_WO_DE, NULL, m_addr_add},
     {"C形作成する", 2, P2_WO_DE, NULL, m_cshape_make},

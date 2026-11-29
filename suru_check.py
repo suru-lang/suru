@@ -2306,6 +2306,7 @@ _simple("番地にする", [(WO, NUM)], ADDR)
 _simple("番地数値にする", [(WO, ADDR)], NUM)
 for _n in ("ビット積にする", "ビット和にする", "排他的論理和にする", "左シフトする", "右シフトする"):
     _simple(_n, [(WO, NUM), ("で", NUM)], NUM)
+_simple("ビット反転する", [(WO, NUM)], NUM)
 _simple("バイト列排他和にする", [(WO, BYTES), ("で", BYTES)], BYTES)
 @prim("直列化する", {WO: True}, lambda: TFun([(WO, TVar())], BYTES))
 def _t_serialize(c, a, line):
