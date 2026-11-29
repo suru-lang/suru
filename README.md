@@ -1121,6 +1121,16 @@ Added for signing cookies in the web framework (suru-lang/web). They give the sa
 1. **SHA-256 and HMAC-SHA256 are also written in Suru in 「ハッシュ」.** `b を SHA256にする` and `b を 鍵 で HMACSHA256にする` (RFC 2104) both give 32 bytes. A key longer than 64 bytes is hashed with SHA-256 first.
 2. **Not for passwords.** A single hash is too fast for storing passwords. Use a slow function made for it, such as bcrypt or Argon2.
 
+### Bitwise NOT
+
+```
+「標準」 を 読み込んで 使う
+5 を ビット反転する                              # → -6
+（7 を ビット反転する） を 255 で ビット積にする  # → 248
+```
+
+1. **`x を ビット反転する` is NOT.** Like the other bitwise operations, it treats integers as two's complement bit strings, so it is `~x`, which is `-x - 1`. To keep a fixed number of bits (such as 8), cut it with `255 で ビット積にする`. A number that is not an integer is a runtime error. It gives the same value as the old `x を -1 で 排他的論理和にする`.
+
 ### Small Suru for microcontrollers
 
 1. **Microcontroller targets use a separate code generator with no heap and no GC.** `kumu 作る` (with a target) and `suruc --対象 …` decide value types from the type checker's results and generate LLVM IR with numbers as 32-bit integers, booleans as 0 and 1, and string constants as addresses placed in flash. The runtime library is `runtime/avr/suru_avr.c` (main, clock, pins, PWM, A/D conversion, serial). To fit in the Uno's 2KB of RAM, constructs that build values on the heap are not available.
