@@ -5683,6 +5683,21 @@ int rt_w_chdir(const char *path) {
     free(w);
     return r;
 }
+/* ファイルの情報: stat。lib/ファイル.suru が読むのは大きさと更新時刻だけなので、MinGW-w64 の struct stat ではなく
+   Linux(x86-64・arm64)の struct stat と同じ位置(st_size は 48、st_mtime の秒は 88、ナノ秒は 96)に書く。
+   Windows の更新時刻は秒まで(ナノ秒は 0) */
+int rt_w_stat(const char *path, unsigned char *buf) {
+    wchar_t *w = win_wide(path);
+    struct _stat64 st;
+    int r = _wstat64(w, &st);
+    free(w);
+    if (r != 0) return r;
+    memset(buf, 0, 104);
+    int64_t size = st.st_size, sec = st.st_mtime;
+    memcpy(buf + 48, &size, 8);
+    memcpy(buf + 88, &sec, 8);
+    return 0;
+}
 /* フォルダ: opendir・readdir・closedir は MinGW-w64 の _wopendir などで。readdir の名前は UTF-8 にして、
    開いたフォルダごとの struct dirent に書く */
 typedef struct {
