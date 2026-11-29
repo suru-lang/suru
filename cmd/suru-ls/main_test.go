@@ -360,3 +360,35 @@ func TestSemanticTokensParenFieldTypes(t *testing.T) {
 		t.Fatalf("%s", r)
 	}
 }
+
+// 間違いの直し方の候補(#267)をクイックフィックスで出す。読み込み忘れは先頭に1行、打ち間違いは語幹を置きかえる
+func TestErrorQuickFix(t *testing.T) {
+	setupLib()
+	u := pathToURI(filepath.Join(t.TempDir(), "直し.suru"))
+	src := "x とは 3\n（x を 文字列化して 大文字にする） を 表示する\n「a」 を 表示しする\n"
+	d := diagnostics(t, talkWith(t, "", open(u, src)))
+	if len(d) != 2 {
+		t.Fatalf("間違いが2つ出ていません: %v", d)
+	}
+	action := map[string]any{"id": 2, "method": "textDocument/codeAction", "params": map[string]any{
+		"textDocument": map[string]any{"uri": u}, "range": d[1]["range"],
+		"context": map[string]any{"diagnostics": d}}}
+	r := result(t, talkWith(t, "", open(u, src), action), 2)
+	for _, want := range []string{
+		`"title":"先頭に「「標準」 を 読み込んで 使う」を足す"`,
+		`"newText":"「標準」 を 読み込んで 使う\n","range":{"end":{"character":0,"line":0},"start":{"character":0,"line":0}}`,
+		`"title":"「表示し」を「表示」に直す"`,
+		`"newText":"表示","range":{"end":{"character":9,"line":2},"start":{"character":6,"line":2}}`,
+	} {
+		if !strings.Contains(r, want) {
+			t.Fatalf("クイックフィックスに %s がありません: %s", want, r)
+		}
+	}
+	// 候補のない間違いには出さない
+	bad := "数 を 二乗する は 数\nx を 二乗する とは x * x\n「あ」 を 二乗して 表示する\n"
+	d = diagnostics(t, talkWith(t, "", open(u, bad)))
+	action["params"].(map[string]any)["context"] = map[string]any{"diagnostics": d}
+	if r := result(t, talkWith(t, "", open(u, bad), action), 2); r != "[]" {
+		t.Fatalf("候補のない間違いにクイックフィックスがあります: %s", r)
+	}
+}
