@@ -231,3 +231,35 @@ func TestCloneTagKeepsLF(t *testing.T) {
 		t.Fatalf("改行が変わった: %q", b)
 	}
 }
+
+// シンボリックリンクを作れない所(Windows のふつうの設定)でも、中身のハッシュがほかの OS と同じになる
+func TestCloneTagDropsFakeSymlinks(t *testing.T) {
+	w := t.TempDir()
+	src := filepath.Join(w, "リンク")
+	os.MkdirAll(src, 0o755)
+	if err := os.Symlink("本体.suru", filepath.Join(src, "別名.suru")); err != nil {
+		t.Skip("シンボリックリンクを作れない")
+	}
+	gitRepo(t, src, "v1.0.0", map[string]string{"本体.suru": "1 を 表示する\n"})
+	real := filepath.Join(w, "ふつう")
+	if err := cloneTag(Dep{"file://" + src, "1.0.0"}, real, "依存"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "core.symlinks")
+	t.Setenv("GIT_CONFIG_VALUE_0", "false")
+	fake := filepath.Join(w, "リンクなし")
+	if err := cloneTag(Dep{"file://" + src, "1.0.0"}, fake, "依存"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(fake, "別名.suru")); err == nil {
+		t.Error("リンクの代わりのふつうのファイルが残っている")
+	}
+	os.RemoveAll(filepath.Join(real, ".git"))
+	os.RemoveAll(filepath.Join(fake, ".git"))
+	a, _ := hashDir(real)
+	b, _ := hashDir(fake)
+	if a != b {
+		t.Errorf("ハッシュが違う: %s と %s", a, b)
+	}
+}
