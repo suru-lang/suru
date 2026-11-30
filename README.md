@@ -448,7 +448,7 @@ If you define a function with the same name as a built-in, your definition is us
 
 | Syntax | Result |
 |---|---|
-| `3.7 を 切捨する` / `3.2 を 切上する` / `2.5 を 四捨五入する` | 3 / 4 / 3 (floor / ceiling / round) |
+| `3.7 を 切捨する` / `3.2 を 切上する` / `2.5 を 四捨五入する` | 3 / 4 / 3 (floor / ceiling / round, halves away from zero: `-2.5` is -3) |
 | `16 を 平方根にする`, `7 を 2 で 商にする` | 4, 3 (the remainder is `7 % 2`) |
 | `3 と 7 と 5 を 最大値にする` / `最小値にする`, `2 と 4 を 平均する` | 7 / 3, 3 |
 | `1 から 5 を 範囲にする` | （1 と 2 と 3 と 4 と 5） |
@@ -1853,6 +1853,33 @@ kumu 整える                      # every file in the project
 1. **`suru --整える` only changes white space.** Spaces between words become one half-width space (outside strings; the spaces before a comment are kept, so aligned comments stay aligned), spaces at the end of lines are removed, indentation with full-width spaces or tabs becomes half-width spaces of the same width (a full-width space is 2, a tab 4, as the lexer counts them), three or more blank lines in a row become two, and blank lines at the start and end of the file are removed (#250).
 2. **The program means the same.** The contents of quasi-quotes (`以下は【道】です` … `以上です`) are left as they are. Before writing, it lexes the file again and compares the tokens and the indentation of every line; if anything would change, it leaves the file as it is and says so.
 3. **The same binary as the linter.** It is written in Suru in `lib/整形.suru` and runs in the linter's binary (`suruc --整える`, `kumu 整える`). In VS Code, "Format Document" uses it through the language server.
+
+### Decimals and money (「十進」 and 「金額」)
+
+```
+「十進」 を 読み込んで 使う
+「金額」 を 読み込んで 使う
+
+a とは 「0.1」 を 十進にする
+b とは 「0.2」 を 十進にする
+a に b を 十進加算して 表示する                                # 0.3
+（「1.005」 を 十進にする） を 2 へ 四捨五入 に 端数処理して 表示する  # 1.01
+（「2.5」 を 十進にする） を 0 へ 『銀行丸め』 に 端数処理して 表示する  # 2
+（「100000」 を 十進にする） を （「365」 を 十進にする） で 0 へ 切捨 に 十進除算して 表示する  # 273
+（「1980」 を 十進にする） を 標準税率 で 切捨 に 税込計算して 円書式にして 表示する  # 2,178円
+（「-1234」 を 十進にする） を 三角書式にして 表示する          # △1,234
+（「12345」 を 十進にする） を 金額大字書式にして 表示する      # 金壱萬弐阡参百四拾伍円也
+```
+
+1. **`「十進」 を 読み込む` gives decimal numbers without rounding errors.** They are for banking and accounting. A `十進` is a record of an integer `仮数` and the number of digits after the decimal point `桁`: 1.05 is `（105 と 2 の 十進）`. It is written in Suru in `lib/十進.suru` and works the same in the interpreter and the Python and Go compilers. A `小数` (double) cannot hold 0.1 exactly, so `0.1 + 0.2` is `0.30000000000000004`.
+2. **Make them from strings.** `「1234.50」 を 十進にする` keeps the digits as written (it also reads the `,` in `「1,234」`, spaces around it, `+` and `-`, and `1.5e-3`). `s を 十進読取する` gives a `（十進 と 文字列） の 成否` and fails for a string that is not a number (`十進にする` stops). `x を 十進化する` turns a number into a decimal with the shortest digits that print it (`1.005` becomes 1.005). `12345 を 2 で 十進作成する` is 123.45.
+3. **Adding, subtracting and multiplying are exact.** `a に b を 十進加算する`, `a から b を 十進減算する`, `a に b を 十進乗算する` (the digits add up), `xs を 十進合計する`, `十進符号反転する` and `十進絶対値にする`.
+4. **Rounding and dividing take the digits and the rounding method.** `d を n へ 方式 に 端数処理する` keeps n digits after the point, and `a を b で n へ 方式 に 十進除算する` rounds the exact quotient once. The methods are `四捨五入` (halves away from zero), `五捨六入`, `切捨` (toward zero), `切上` (away from zero) and `『銀行丸め』` (halves to even, JIS Z 8401). All of them decide on the absolute value and put the sign back (-2.5 rounds to -3 with `四捨五入`). A negative n rounds above the ones (`-3 へ 切捨 に` drops everything below 1000 yen). Dividing by 0 stops the program.
+5. **Compare by value.** `a を b で 十進比較する` is -1, 0 or 1, and `a が b に 十進等価である` tells whether the values are equal (1.5 and 1.50 are). `=` also compares the digits, so 1.5 and 1.50 differ there. There are also `十進零である` and `十進負である`.
+6. **Writing keeps the digits.** `十進文字列にする` gives 「1234.50」 and `十進桁区切りする` 「1,234.50」. `表示する` prints with `十進文字列にする` too (the `表示可能` trait). `十進小数にする` turns it back into a `小数` (it may lose digits).
+7. **「金額」 writes yen and computes the consumption tax.** `円書式にする` (「1,234円」), `円記号書式にする` (「¥1,234」, 「-¥500」), `三角書式にする` (a negative number as 「△1,234」), `漢数字にする` (「一万二千三百四十五」), `大字にする` (「壱萬弐阡参百四拾伍」, the numerals for receipts) and `金額大字書式にする` (「金壱萬円也」). For the tax, `本体 を 率 で 方式 に 税額計算する` and `税込計算する`, and `内税額計算する` for the tax inside a price with tax; they round to whole yen. The rate is `標準税率` (10%), `軽減税率` (8%) or a decimal of your own.
+8. **Digits in compiled programs.** The integer has to fit the integer range of compiled programs (±2^62, about 18 digits). One trillion yen with 4 decimal places still fits. The interpreter has no limit.
+9. **`四捨五入する` and `小数書式にする` in 「標準」 are fixed too.** `四捨五入する` now rounds halves away from zero (`-2.5` is -3; it was -2). `小数書式にする` rounds the digits that the number prints as, so `1.005 を 2 で 小数書式にする` is 「1.01」 (it was 「1.00」, because the 小数 1.005 is 1.00499…).
 
 ## License
 
