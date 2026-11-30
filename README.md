@@ -1881,6 +1881,23 @@ a に b を 十進加算して 表示する                                # 0.3
 8. **Digits in compiled programs.** The integer has to fit the integer range of compiled programs (±2^62, about 18 digits). One trillion yen with 4 decimal places still fits. The interpreter has no limit.
 9. **`四捨五入する` and `小数書式にする` in 「標準」 are fixed too.** `四捨五入する` now rounds halves away from zero (`-2.5` is -3; it was -2). `小数書式にする` rounds the digits that the number prints as, so `1.005 を 2 で 小数書式にする` is 「1.01」 (it was 「1.00」, because the 小数 1.005 is 1.00499…).
 
+### Interest and repayment schedules (「利息」)
+
+```
+「十進」 を 読み込んで 使う
+「利息」 を 読み込んで 使う
+
+（「1000000」 を 十進にする） を （「0.002」 を 十進にする） で 30 へ 切捨 に 日割利息計算して 表示する  # 164
+（「15000」 を 十進にする） を 税引後利息計算して 表示する      # 11953
+表 とは （「30000000」 を 十進にする） を （「0.015」 を 十進にする） で 420 に 元利均等返済表作成する
+（表 の 先頭） の 返済額 を 表示する                             # 91856
+```
+
+1. **`「利息」 を 読み込む` computes day-count interest and repayment schedules.** It is written in Suru on top of 「十進」 in `lib/利息.suru`. Amounts and annual rates are decimals (0.2% a year is `「0.002」 を 十進にする`), and the interest is computed exactly and rounded once to whole yen (banks usually use `切捨`).
+2. **A year is 365 days.** `元金 を 年利 で 日数 へ 方式 に 日割利息計算する` is principal × rate × days ÷ 365, leap years too. `月割利息計算する` uses months ÷ 12. Count the days with `a から b を 片端日数にする` (one end: 1 April to 1 May is 30) or `両端日数にする` (both ends: 31); a and b are dates of 「時間」.
+3. **Tax on interest.** `源泉所得税計算する` (income tax and the special income tax for reconstruction, 15.315%) and `利子割計算する` (the local 5%) both drop the yen fraction, and `税引後利息計算する` is the interest less both.
+4. **Repayment schedules.** `元金 を 年利 で 回数 に 元利均等返済表作成する` (equal payments) and `元金均等返済表作成する` (equal principal) give a list of monthly `返済` records (`回`, `返済額`, `元金分`, `利息分`, `残高`). Each month's interest is balance × rate ÷ 12 with the yen fraction dropped, and the last payment repays what is left. The monthly equal payment (`元利均等返済額計算する`) is principal × r ÷ (1 − (1 + r)^−months), r = rate ÷ 12, computed with 小数 and rounded up to whole yen, so for very long loans it can differ from a bank's by 1 yen. With a rate of 0 it is the principal divided by the number of payments.
+
 ## License
 
 - The core (`suru.py`, `suru_check.py`, `suru_compile.py`, and the Go `compiler/` and `cmd/`): [GPL-3.0-or-later](LICENSE)
