@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 sugarsweetrobotics(lib/LICENSE)
+# The interest library of Suru: day-count interest, the withholding tax on interest and loan repayment schedules, on top of 「十進」.
+# Write `「利息」 を 読み込む` in your file and use the names with the `利息内の` prefix, like `利息内の日割利息計算する`.
+#
+# Amounts and rates are decimals of 「十進」 (an annual rate of 0.2% is `「0.002」 を 十進にする`). Interest is computed exactly and rounded once to whole yen with the rounding method you give (banks usually use `切捨`).
+# Interest by days counts a year as 365 days, leap years too, as Japanese banks do. Monthly interest in repayment schedules is the annual rate divided by 12.
+「十進」 を 読み込んで 使う
+「時間」 を 読み込んで 使う
+
+# --- 日数 ---
+
+# The days from a to b counting one end only (`片端入れ`): the usual count for deposits and loans. 1 April to 1 May is 30.
+日時 から 日時 を 片端日数にする は 数
+a から b を 片端日数にする とは a から b を 日数差にする
+例えば （（（2026 と 4 と 1） を 日付作成する） から （（2026 と 5 と 1） を 日付作成する） を 片端日数にする） は 30 です
+
+# The days from a to b counting both ends (`両端入れ`). 1 April to 1 May is 31.
+日時 から 日時 を 両端日数にする は 数
+a から b を 両端日数にする とは （a から b を 日数差にする） + 1
+例えば （（（2026 と 4 と 1） を 日付作成する） から （（2026 と 5 と 1） を 日付作成する） を 両端日数にする） は 31 です
+
+# --- 利息 ---
+
+# The interest on the principal at the annual rate for the number of days (principal × rate × days ÷ 365), in whole yen rounded with the method.
+十進 を 十進 で 数 へ 端数方式 に 日割利息計算する は 十進
+元金 を 年利 で 日数 へ 方式 に 日割利息計算する とは
+  （（元金 に 年利 を 十進乗算する） に （日数 を 0 で 十進作成する） を 十進乗算する） を （365 を 0 で 十進作成する） で 0 へ 方式 に 十進除算する
+例えば （（「1000000」 を 十進にする） を （「0.002」 を 十進にする） で 30 へ 切捨 に 日割利息計算する） は （164 と 0 の 十進） です
+例えば （（「1000000」 を 十進にする） を （「0.015」 を 十進にする） で 365 へ 切捨 に 日割利息計算する） は （15000 と 0 の 十進） です
+
+# The interest on the principal at the annual rate for the number of months (principal × rate × months ÷ 12), in whole yen rounded with the method.
+十進 を 十進 で 数 へ 端数方式 に 月割利息計算する は 十進
+元金 を 年利 で 月数 へ 方式 に 月割利息計算する とは
+  （（元金 に 年利 を 十進乗算する） に （月数 を 0 で 十進作成する） を 十進乗算する） を （12 を 0 で 十進作成する） で 0 へ 方式 に 十進除算する
+例えば （（「1000000」 を 十進にする） を （「0.015」 を 十進にする） で 1 へ 切捨 に 月割利息計算する） は （1250 と 0 の 十進） です
+
+# --- 利子の源泉税 ---
+
+# The national withholding tax on interest: income tax and the special income tax for reconstruction, 15.315%, below 1 yen dropped.
+十進 を 源泉所得税計算する は 十進
+利息 を 源泉所得税計算する とは （利息 に （15315 を 5 で 十進作成する） を 十進乗算する） を 0 へ 切捨 に 端数処理する
+例えば （（「164」 を 十進にする） を 源泉所得税計算する） は （25 と 0 の 十進） です
+
+# The local tax on interest (利子割), 5%, below 1 yen dropped.
+十進 を 利子割計算する は 十進
+利息 を 利子割計算する とは （利息 に （5 を 2 で 十進作成する） を 十進乗算する） を 0 へ 切捨 に 端数処理する
+例えば （（「164」 を 十進にする） を 利子割計算する） は （8 と 0 の 十進） です
+
+# The interest after both taxes (20.315% in all).
+十進 を 税引後利息計算する は 十進
+利息 を 税引後利息計算する とは （利息 から （利息 を 源泉所得税計算する） を 十進減算する） から （利息 を 利子割計算する） を 十進減算する
+例えば （（「15000」 を 十進にする） を 税引後利息計算する） は （11953 と 0 の 十進） です
+
+# --- 返済表 ---
+
+# One line of a repayment schedule: the number of the payment, the payment, the part of it that repays the principal, the interest, and the principal left after it.
+返済 とは 回 は 数 で 返済額 は 十進 で 元金分 は 十進 で 利息分 は 十進 で 残高 は 十進 の 組
+
+# The monthly payment of an equal-payment loan (元利均等), in whole yen rounded up: principal × r ÷ (1 − (1 + r)^(−months)), r = rate ÷ 12.
+# The power is computed with 小数, so the payment can be off by 1 yen from a bank's for very long loans; the schedule still repays the principal exactly.
+十進 を 十進 で 数 に 元利均等返済額計算する は 十進
+元金 を 年利 で 回数 に 元利均等返済額計算する とは
+  もし 年利 が 十進零である ならば 元金 を 回数 で 元金按分する
+  そうでなければ （（元金 を 十進小数にする） * 月利 / （1 - （1 + 月利） ^ （0 - 回数））） を 十進化して 0 へ 切上 に 端数処理する
+ただし 月利 とは （年利 を 十進小数にする） / 12
+例えば （（「1000000」 を 十進にする） を （「0.012」 を 十進にする） で 12 に 元利均等返済額計算する） は （83876 と 0 の 十進） です
+
+# The principal divided into payments, in whole yen rounded up.
+十進 を 数 で 元金按分する は 十進
+元金 を 回数 で 元金按分する とは 元金 を （回数 を 0 で 十進作成する） で 0 へ 切上 に 十進除算する
+
+# The schedule of an equal-payment loan (元利均等返済). Each month's interest is the balance × rate ÷ 12, below 1 yen dropped; the last payment repays what is left.
+十進 を 十進 で 数 に 元利均等返済表作成する は 返済 の リスト
+元金 を 年利 で 回数 に 元利均等返済表作成する とは 元金 を 年利 で 回数 に 1 から 毎回 より 真 へ 返済表作成する
+ただし 毎回 とは 元金 を 年利 で 回数 に 元利均等返済額計算する
+
+例えば （（（「1000000」 を 十進にする） を （「0.012」 を 十進にする） で 12 に 元利均等返済表作成する） の 先頭） は
+  （回 は 1 で 返済額 は （83876 と 0 の 十進） で 元金分 は （82876 と 0 の 十進） で 利息分 は （1000 と 0 の 十進） で 残高 は （917124 と 0 の 十進） の 返済） です
+
+# The schedule of an equal-principal loan (元金均等返済): the same part of the principal each month, plus that month's interest.
+十進 を 十進 で 数 に 元金均等返済表作成する は 返済 の リスト
+元金 を 年利 で 回数 に 元金均等返済表作成する とは 元金 を 年利 で 回数 に 1 から 毎回 より 偽 へ 返済表作成する
+ただし 毎回 とは 元金 を 回数 で 元金按分する
+
+例えば （（（「1000000」 を 十進にする） を （「0.012」 を 十進にする） で 3 に 元金均等返済表作成する） の 最後） は
+  （回 は 3 で 返済額 は （333665 と 0 の 十進） で 元金分 は （333332 と 0 の 十進） で 利息分 は （333 と 0 の 十進） で 残高 は （0 と 0 の 十進） の 返済） です
+
+# The schedule from payment i on, with the balance 残. 額 is the payment when 均等 (元利均等), or the principal part otherwise (元金均等).
+十進 を 十進 で 数 に 数 から 十進 より 真偽 へ 返済表作成する は 返済 の リスト
+残 を 年利 で 回数 に i から 額 より 均等 へ 返済表作成する とは
+  もし i > 回数 または 残 が 十進零である ならば 空
+  そうでなければ 行 を （（行 の 残高） を 年利 で 回数 に （i + 1） から 額 より 均等 へ 返済表作成する） に 挿入する
+ただし 利息 とは 残 を 年利 で 1 へ 切捨 に 月割利息計算する
+ただし 予定 とは もし 均等 ならば 額 から 利息 を 十進減算する そうでなければ 額
+ただし 元金分 とは
+  もし i = 回数 ならば 残
+  そうでなければ もし （予定 を 残 で 十進比較する） > 0 ならば 残
+  そうでなければ 予定
+ただし 行 とは 回 は i で 返済額 は （元金分 に 利息 を 十進加算する） で 元金分 は 元金分 で 利息分 は 利息 で 残高 は （残 から 元金分 を 十進減算する） の 返済
+
+元金按分する と 返済表作成する は 非公開とする
