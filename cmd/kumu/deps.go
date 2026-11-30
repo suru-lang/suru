@@ -221,10 +221,12 @@ func (r *resolver) fetch(d Dep) (string, error) {
 }
 
 // cloneTag は d の版のタグ(v1.2.0 か 1.2.0)を dir に浅く clone する。what はエラーの文に使う(「依存」など)
+// 改行はリポジトリのまま取り出す(Git for Windows の既定の core.autocrlf=true で CRLF にすると、
+// 中身が 組.lock の hash とずれ、ほかの OS と違う中身になるため)
 func cloneTag(d Dep, dir, what string) error {
 	var lastOut string
 	for _, tag := range []string{"v" + d.Version, d.Version} {
-		out, err := git("-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1", "--branch", tag, gitURL(d.Source), dir)
+		out, err := git("-c", "advice.detachedHead=false", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "clone", "--quiet", "--depth", "1", "--branch", tag, gitURL(d.Source), dir)
 		if err == nil {
 			return nil
 		}

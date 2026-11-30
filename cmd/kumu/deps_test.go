@@ -213,3 +213,21 @@ func TestDeriverUsesDependencyOfDependency(t *testing.T) {
 		t.Fatalf("実行: rc=%d %q %s", rc, out, errb)
 	}
 }
+
+// Git for Windows の既定(core.autocrlf=true)でも、依存はリポジトリのままの改行(LF)で取ってくる
+func TestCloneTagKeepsLF(t *testing.T) {
+	w := t.TempDir()
+	src := filepath.Join(w, "改行")
+	gitRepo(t, src, "v1.0.0", map[string]string{"改行.suru": "1 を 表示する\n2 を 表示する\n"})
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "core.autocrlf")
+	t.Setenv("GIT_CONFIG_VALUE_0", "true")
+	dir := filepath.Join(w, "取った")
+	if err := cloneTag(Dep{"file://" + src, "1.0.0"}, dir, "依存"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "改行.suru"))
+	if string(b) != "1 を 表示する\n2 を 表示する\n" {
+		t.Fatalf("改行が変わった: %q", b)
+	}
+}
