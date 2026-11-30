@@ -6,19 +6,19 @@
 # Amounts and rates are decimals of 「十進」 (an annual rate of 0.2% is `「0.002」 を 十進にする`). Interest is computed exactly and rounded once to whole yen with the rounding method you give (banks usually use `切捨`).
 # Interest by days counts a year as 365 days, leap years too, as Japanese banks do. Monthly interest in repayment schedules is the annual rate divided by 12.
 「十進」 を 読み込んで 使う
-「時間」 を 読み込む
+「時間」 を 読み込んで 使う
 
 # --- 日数 ---
 
 # The days from a to b counting one end only (`片端入れ`): the usual count for deposits and loans. 1 April to 1 May is 30.
-時間内の日時 から 時間内の日時 を 片端日数にする は 数
-a から b を 片端日数にする とは a から b を 時間内の日数差にする
-例えば （（（2026 と 4 と 1） を 時間内の日付作成する） から （（2026 と 5 と 1） を 時間内の日付作成する） を 片端日数にする） は 30 です
+日時 から 日時 を 片端日数にする は 数
+a から b を 片端日数にする とは a から b を 日数差にする
+例えば （（（2026 と 4 と 1） を 日付作成する） から （（2026 と 5 と 1） を 日付作成する） を 片端日数にする） は 30 です
 
 # The days from a to b counting both ends (`両端入れ`). 1 April to 1 May is 31.
-時間内の日時 から 時間内の日時 を 両端日数にする は 数
-a から b を 両端日数にする とは （a から b を 時間内の日数差にする） + 1
-例えば （（（2026 と 4 と 1） を 時間内の日付作成する） から （（2026 と 5 と 1） を 時間内の日付作成する） を 両端日数にする） は 31 です
+日時 から 日時 を 両端日数にする は 数
+a から b を 両端日数にする とは （a から b を 日数差にする） + 1
+例えば （（（2026 と 4 と 1） を 日付作成する） から （（2026 と 5 と 1） を 日付作成する） を 両端日数にする） は 31 です
 
 # --- 利息 ---
 
