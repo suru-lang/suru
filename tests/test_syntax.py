@@ -366,11 +366,17 @@ FILES = sorted((ROOT / "examples").glob("*.suru")) + sorted((ROOT / "lib").glob(
 
 def py_program(source: str, base_dir: str) -> tuple[list[str], "suru.ParseContext"]:
     ctx = suru.ParseContext(base_dir=base_dir)
+    # 引数の関数を名前+「する」で呼ぶところ(「累 を 行 で 処理する」)を名前に直すのは、読んだ後の名前の解決で、
+    # lib/構文.suru は行わない(構文としては「処理する」の呼び出しのまま比べる)
+    saved = suru.resolve_param_calls
+    suru.resolve_param_calls = lambda node, local: None
     try:
         # 自動で読み込む基本は 構文.suru では扱わない(書いた文だけを比べる)
         out = [dump(s) for s in suru.parse_program(source, ctx) if not (isinstance(s, suru.Import) and s.auto)]
     except suru.SuruError:
         out = ["誤り"]
+    finally:
+        suru.resolve_param_calls = saved
     return shorten(out, ctx), ctx
 
 
