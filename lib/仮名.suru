@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 sugarsweetrobotics(lib/LICENSE)
+# The kana library of Suru: half-width and full-width katakana, hiragana and katakana, and account names for bank transfers.
+# Write `「仮名」 を 読み込む` in your file and use the names with the `仮名内の` prefix, like `仮名内の全角カナ変換する`.
+#
+# Half-width katakana (`ｶﾞ`) is still common in bank, card and old mainframe data. `全角カナ変換する` joins a voiced mark to the kana before it (`ｶﾞ` becomes `ガ`), and `半角カナ変換する` splits it again.
+# `振込名義にする` makes the half-width form that Zengin transfer data uses for account names.
+「標準」 を 読み込んで 使う
+「文字」 を 読み込む
+
+# --- 表 ---
+
+# The half-width katakana from U+FF61 to U+FF9F, in code order.
+半角カナ表 は 文字列
+半角カナ表 とは 「｡｢｣､･ｦｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝﾞﾟ」
+
+# The full-width characters for `半角カナ表`, in the same order.
+全角カナ表 は 文字列
+全角カナ表 とは 「。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン゛゜」
+
+# The katakana that take the voiced mark (`゛`), and those that take the semi-voiced mark (`゜`).
+濁音可能表 は 文字列
+濁音可能表 とは 「カキクケコサシスセソタチツテトハヒフヘホウ」
+半濁音可能表 は 文字列
+半濁音可能表 とは 「ハヒフヘホ」
+
+# The position (from 1) of the character c in the string s, or 0.
+文字列 から 文字列 を 位置探しする は 数
+s から c を 位置探しする とは （s を 文字分解する） から c を 1 で 字位置探しする
+
+文字列 の リスト から 文字列 を 数 で 字位置探しする は 数
+空 から c を i で 字位置探しする とは 0
+先頭 は x で 残り は 他 から c を i で 字位置探しする とは もし x = c ならば i そうでなければ 他 から c を （i + 1） で 字位置探しする
+
+# --- 半角カナと全角カナ ---
+
+# The full-width form of one half-width katakana character (other characters stay as they are).
+文字列 を 全角カナにする は 文字列
+c を 全角カナにする とは
+  もし コ >= 65377 かつ コ <= 65439 ならば 全角カナ表 から （コ - 65376） を 番目取得する そうでなければ c
+ただし コ とは c を 文字コードにする
+
+# The voiced (濁音) or semi-voiced (半濁音) katakana of c with the mark m (「゛」 or 「゜」), or 「」 when there is none.
+文字列 に 文字列 を 濁点結合する は 文字列
+c に m を 濁点結合する とは
+  もし m = 「゛」 かつ c = 「ウ」 ならば 「ヴ」
+  そうでなければ もし m = 「゛」 かつ （濁音可能表 から c を 位置探しする） > 0 ならば （c を 文字コードにする） + 1 を 文字にする
+  そうでなければ もし m = 「゜」 かつ （半濁音可能表 から c を 位置探しする） > 0 ならば （c を 文字コードにする） + 2 を 文字にする
+  そうでなければ 「」
+
+# Turns half-width katakana into full-width katakana, joining ﾞ and ﾟ to the kana before them (`ｶﾞ` → `ガ`, `ﾊﾟ` → `パ`). Other characters stay as they are.
+文字列 を 全角カナ変換する は 文字列
+s を 全角カナ変換する とは （（s を 文字分解する） の それぞれ を 全角カナにする） を 空 で 濁点詰めする
+例えば （「ｶﾞｷﾞ ﾊﾟﾝ ｳﾞ ｱｲｳ｡」 を 全角カナ変換する） は 「ガギ パン ヴ アイウ。」 です
+例えば （「ABCｱ」 を 全角カナ変換する） は 「ABCア」 です
+例えば （「ﾞｱ」 を 全角カナ変換する） は 「゛ア」 です
+
+# Joins each 「゛」 or 「゜」 to the katakana before it when they make one character. 済 is the characters done so far, last first.
+文字列 の リスト を 文字列 の リスト で 濁点詰めする は 文字列
+空 を 済 で 濁点詰めする とは （済 を 逆順にする） を 「」 で 結合する
+先頭 は c で 残り は 他 を 済 で 濁点詰めする とは
+  もし 済 = 空 ならば 他 を （c だけ） で 濁点詰めする
+  そうでなければ もし 合 = 「」 ならば 他 を （c を 済 に 挿入する） で 濁点詰めする
+  そうでなければ 他 を （合 を （済 の 残り） に 挿入する） で 濁点詰めする
+ただし 合 とは もし c = 「゛」 または c = 「゜」 ならば （済 の 先頭） に c を 濁点結合する そうでなければ 「」
+
+# The half-width form of one full-width katakana (a voiced one becomes two characters, like `ｶﾞ`). Other characters stay as they are.
+文字列 を 半角カナにする は 文字列
+c を 半角カナにする とは
+  もし 位 > 0 ならば 半角カナ表 から 位 を 番目取得する
+  そうでなければ もし c = 「ヴ」 ならば 「ｳﾞ」
+  そうでなければ もし 濁位 > 0 かつ （（コ - 1 を 文字にする） に 「゛」 を 濁点結合する） = c ならば （コ - 1 を 文字にして 半角カナにする） + 「ﾞ」
+  そうでなければ もし 半濁位 > 0 かつ （（コ - 2 を 文字にする） に 「゜」 を 濁点結合する） = c ならば （コ - 2 を 文字にして 半角カナにする） + 「ﾟ」
+  そうでなければ c
+ただし コ とは c を 文字コードにする
+ただし 位 とは 全角カナ表 から c を 位置探しする
+ただし 濁位 とは 濁音可能表 から （コ - 1 を 文字にする） を 位置探しする
+ただし 半濁位 とは 半濁音可能表 から （コ - 2 を 文字にする） を 位置探しする
+
+# Turns full-width katakana (and `。「」、・ー゛゜`) into half-width katakana. Other characters stay as they are; hiragana is not changed (use `片仮名変換する` first).
+文字列 を 半角カナ変換する は 文字列
+s を 半角カナ変換する とは （s を 文字分解する） の それぞれ を 半角カナにして 「」 で 結合する
+例えば （「ガギ パン ヴ アイウ。」 を 半角カナ変換する） は 「ｶﾞｷﾞ ﾊﾟﾝ ｳﾞ ｱｲｳ｡」 です
+例えば （「ヶ月」 を 半角カナ変換する） は 「ヶ月」 です
+
+# --- 平仮名と片仮名 ---
+
+# Turns hiragana (`ぁ` to `ゖ`, `ゝ`, `ゞ`) into katakana. Other characters stay as they are.
+文字列 を 片仮名変換する は 文字列
+s を 片仮名変換する とは （s を 文字分解する） の それぞれ を 片仮名字にして 「」 で 結合する
+例えば （「すずき たろう」 を 片仮名変換する） は 「スズキ タロウ」 です
+
+文字列 を 片仮名字にする は 文字列
+c を 片仮名字にする とは
+  もし （コ >= 12353 かつ コ <= 12438） または コ = 12445 または コ = 12446 ならば コ + 96 を 文字にする そうでなければ c
+ただし コ とは c を 文字コードにする
+
+# Turns katakana (`ァ` to `ヶ`, `ヽ`, `ヾ`) into hiragana. Other characters (`ー`, half-width katakana) stay as they are.
+文字列 を 平仮名変換する は 文字列
+s を 平仮名変換する とは （s を 文字分解する） の それぞれ を 平仮名字にして 「」 で 結合する
+例えば （「スズキ・タロー」 を 平仮名変換する） は 「すずき・たろー」 です
+
+文字列 を 平仮名字にする は 文字列
+c を 平仮名字にする とは
+  もし （コ >= 12449 かつ コ <= 12534） または コ = 12541 または コ = 12542 ならば コ - 96 を 文字にする そうでなければ c
+ただし コ とは c を 文字コードにする
+
+# --- 振込名義 ---
+
+# The characters allowed in a Zengin account name: half-width digits, capital letters, katakana (without the small ones), ﾞ, ﾟ, the space and ( ) . - / ｢ ｣ , \.
+振込名義字表 は 文字列
+振込名義字表 とは 「0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZｦｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝﾞﾟ ().-/｢｣,\」
+
+# The account name in the form of Zengin transfer data: hiragana and full-width katakana become half-width katakana, small kana become large ones (ｯ → ﾂ, ｬ → ﾔ), letters become capitals, full-width digits, letters and symbols become half-width, and the long vowel mark and dashes become `-`.
+# It does not shorten company words (株式会社 to ｶ) and so on); write those yourself. Check the result with `振込名義である`.
+文字列 を 振込名義にする は 文字列
+s を 振込名義にする とは （（下地 を 文字分解する） の それぞれ を 名義字にする） を 「」 で 結合する
+ただし 下地 とは s を 片仮名変換して 文字内の半角変換して 大文字にして 半角カナ変換する
+例えば （「すずき　たろう」 を 振込名義にする） は 「ｽｽﾞｷ ﾀﾛｳ」 です
+例えば （「カ）キャット・ラボ」 を 振込名義にする） は 「ｶ)ｷﾔﾂﾄ･ﾗﾎﾞ」 です
+例えば （「ｊｏｈｎ　ｓｍｉｔｈ」 を 振込名義にする） は 「JOHN SMITH」 です
+例えば （「サトー」 を 振込名義にする） は 「ｻﾄ-」 です
+
+# One character of an account name: small katakana to large, the long vowel mark and dashes to `-`.
+文字列 を 名義字にする は 文字列
+c を 名義字にする とは
+  もし 位 > 0 ならば 「ｱｲｳｴｵﾔﾕﾖﾂ」 から 位 を 番目取得する
+  そうでなければ もし c = 「ｰ」 または c = 「‐」 または c = 「−」 または c = 「―」 ならば 「-」
+  そうでなければ c
+ただし 位 とは 「ｧｨｩｪｫｬｭｮｯ」 から c を 位置探しする
+
+# Whether every character of s is allowed in a Zengin account name (see `振込名義字表`).
+文字列 が 振込名義である は 真偽
+s が 振込名義である とは （s を 文字分解する） が （c を 受け取って （振込名義字表 から c を 位置探しする） > 0 を 返すこと） で 全部真である
+例えば （「ｽｽﾞｷ ﾀﾛｯ」 が 振込名義である） は 偽 です
+
+半角カナ表 と 全角カナ表 と 濁音可能表 と 半濁音可能表 と 位置探しする と 字位置探しする と 全角カナにする と 濁点結合する
+  と 濁点詰めする と 半角カナにする と 片仮名字にする と 平仮名字にする と 名義字にする は 非公開とする

@@ -1898,6 +1898,19 @@ a に b を 十進加算して 表示する                                # 0.3
 3. **Tax on interest.** `源泉所得税計算する` (income tax and the special income tax for reconstruction, 15.315%) and `利子割計算する` (the local 5%) both drop the yen fraction, and `税引後利息計算する` is the interest less both.
 4. **Repayment schedules.** `元金 を 年利 で 回数 に 元利均等返済表作成する` (equal payments) and `元金均等返済表作成する` (equal principal) give a list of monthly `返済` records (`回`, `返済額`, `元金分`, `利息分`, `残高`). Each month's interest is balance × rate ÷ 12 with the yen fraction dropped, and the last payment repays what is left. The monthly equal payment (`元利均等返済額計算する`) is principal × r ÷ (1 − (1 + r)^−months), r = rate ÷ 12, computed with 小数 and rounded up to whole yen, so for very long loans it can differ from a bank's by 1 yen. With a rate of 0 it is the principal divided by the number of payments.
 
+### Half-width kana and account names (「仮名」)
+
+```
+「仮名」 を 読み込んで 使う
+
+「ｶﾞｲｺｸｶﾜｾ」 を 全角カナ変換して 表示する          # ガイコクカワセ
+「ガイコクカワセ」 を 半角カナ変換して 表示する      # ｶﾞｲｺｸｶﾜｾ
+「やまだ　はなこ」 を 振込名義にして 表示する        # ﾔﾏﾀﾞ ﾊﾅｺ
+```
+
+1. **`「仮名」 を 読み込む` converts half-width and full-width katakana, and hiragana and katakana.** Half-width katakana is common in old bank and card data. `全角カナ変換する` joins `ﾞ` and `ﾟ` to the kana before them (`ｶﾞ` becomes `ガ`), and `半角カナ変換する` splits them again. `片仮名変換する` and `平仮名変換する` convert between hiragana and katakana. Other characters stay as they are. It is written in Suru in `lib/仮名.suru`.
+2. **Account names for transfers.** `s を 振込名義にする` makes the form of account names in Zengin data (half-width katakana, capital letters and digits; small kana become large, `ｯ` becomes `ﾂ`, and the long vowel mark `ー` becomes `-`). `s が 振込名義である` tells whether s has only the characters allowed there (digits, capital letters, `ｦ` and `ｱ` to `ﾝ`, `ﾞ`, `ﾟ`, the space and `( ) . - / ｢ ｣ , \`). Shorten company words yourself (like `株式会社` to `ｶ)`).
+
 ## License
 
 - The core (`suru.py`, `suru_check.py`, `suru_compile.py`, and the Go `compiler/` and `cmd/`): [GPL-3.0-or-later](LICENSE)
