@@ -4,6 +4,29 @@
 
 Changes to Suru itself (`suru`, `suruc`, `suru-ls`, `kumu` and the bundled `lib/`). Versions before 0.7.0 are listed on [GitHub Releases](https://github.com/suru-lang/suru/releases). The VS Code extension has its own version.
 
+## 0.15.0
+
+### New
+
+1. **Exact decimals and yen in 「十進」 and 「金額」.** `「1234.50」 を 十進にする` is a decimal kept as an integer and the number of digits after the point, so 0.1 + 0.2 is exactly 0.3. Adding, multiplying, dividing with a number of digits and a rounding method (`切捨`, `切上`, `四捨五入`, `五捨六入`, `『銀行丸め』`), comparing with `十進等価である`, and writing as yen (`円書式にする` 「1,234円」, `円記号書式にする` 「¥1,234」) and consumption tax (`税額計算する`, `税込計算する`, `内税額計算する`) (README "Decimals and money", #273).
+2. **Interest and repayment schedules in 「利息」.** Day-count interest on a 365-day year, the tax on interest, equal-payment and equal-principal schedules, compound interest, the number of payments for prepayment, and schedules with bonus payments (README "Interest and repayment schedules", #275, #280, #282).
+3. **Half-width kana and account names in 「仮名」.** Converting between hiragana, full-width and half-width katakana, `振込名義にする` for Zengin account names, and `略語付振込名義にする`, which shortens company words such as 株式会社 to `ｶ` (README "Half-width kana and account names", #276, #279).
+4. **Check digits in 「検査数字」.** The Individual Number, the Corporate Number, Luhn card numbers and JAN codes (README "Check digits", #277).
+5. **Audit logs in 「監査」.** Append-only logs where each line holds the SHA-256 of the line before, so a changed line is found by `監査ファイル検証する` (README "Audit logs", #278).
+6. **Decimals with JSON and other uses.** `JSON十進解析する` reads JSON numbers as decimals with all their digits, decimals can be written to JSON and used in 【JSON】 derivations, and the decimals section of the README says where decimals don't go (microcontrollers, C functions) (README "Decimals with JSON, databases and other uses", #281).
+
+### Changed
+
+1. **Decimals have at most 18 digits, and products are divided without overflow.** `十進読取する` reports a longer number as a `失敗` in the interpreter too, so compiled programs (±2^62) and the interpreter agree. `十進積除算する` multiplies and divides with one rounding and no overflow on the way; `十進除算する`, the interest functions and `内税額計算する` use it (#281).
+2. **`=` on decimals is reported by the linter, and operators on decimals by the type checker.** The lint rule 「十進の等号」 points to `十進等価である` (1.5 = 1.50 is 偽 with `=`). `+`, `-`, `*`, `/` and `<` on decimals is a type error that names the function to use (Python and Go, so also in VS Code) (#281).
+3. **`小数書式にする` is fast again,** and `振込名義にする` and the other functions of 「仮名」 are about five times faster (#281).
+
+### Fixed
+
+1. **kumu: dependency hashes match on Windows.** Dependencies are cloned with LF line endings, and the stand-in files Git writes for symlinks without symlink support are removed, so `組.lock` hashes are the same on Windows (#274).
+
+The VS Code extension is 0.15.0 (suru-ls gives the hint for operators on decimals).
+
 ## 0.14.0
 
 ### New
