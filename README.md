@@ -1911,6 +1911,19 @@ a に b を 十進加算して 表示する                                # 0.3
 1. **`「仮名」 を 読み込む` converts half-width and full-width katakana, and hiragana and katakana.** Half-width katakana is common in old bank and card data. `全角カナ変換する` joins `ﾞ` and `ﾟ` to the kana before them (`ｶﾞ` becomes `ガ`), and `半角カナ変換する` splits them again. `片仮名変換する` and `平仮名変換する` convert between hiragana and katakana. Other characters stay as they are. It is written in Suru in `lib/仮名.suru`.
 2. **Account names for transfers.** `s を 振込名義にする` makes the form of account names in Zengin data (half-width katakana, capital letters and digits; small kana become large, `ｯ` becomes `ﾂ`, and the long vowel mark `ー` becomes `-`). `s が 振込名義である` tells whether s has only the characters allowed there (digits, capital letters, `ｦ` and `ｱ` to `ﾝ`, `ﾞ`, `ﾟ`, the space and `( ) . - / ｢ ｣ , \`). Shorten company words yourself (like `株式会社` to `ｶ)`).
 
+### Check digits (「検査数字」)
+
+```
+「検査数字」 を 読み込んで 使う
+
+（「123456789018」 が 個人番号である） を 表示する          # 真
+「000012050002」 を 法人番号検査数字計算して 表示する      # （値 は 7 の 成功）
+（「4111111111111111」 が Luhn番号である） を 表示する     # 真
+```
+
+1. **`「検査数字」 を 読み込む` computes and checks the check digits of numbers.** Give numbers as strings of half-width digits, so that leading zeros stay. The `…検査数字計算する` functions give the check digit as a `成功`, or a `失敗` with the reason when the number of digits is wrong. The `…である` functions tell whether the form and the check digit are right. It is written in Suru in `lib/検査数字.suru`.
+2. **The numbers.** The Individual Number (My Number, 12 digits): `個人番号検査数字計算する` (from the first 11 digits) and `個人番号である`. The Corporate Number (13 digits, the check digit first): `法人番号検査数字計算する` (from the last 12 digits) and `法人番号である`. Card numbers (Luhn): `Luhn検査数字計算する` and `Luhn番号である`. JAN codes (13 and 8 digits): `JAN検査数字計算する` and `JANコードである`.
+
 ## License
 
 - The core (`suru.py`, `suru_check.py`, `suru_compile.py`, and the Go `compiler/` and `cmd/`): [GPL-3.0-or-later](LICENSE)
