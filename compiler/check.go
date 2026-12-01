@@ -1661,6 +1661,9 @@ func (c *Checker) inferBinOp(n *BinOp, env *TEnv) Type {
 			c.fail(n.Line, "「"+op+"」の"+side+"が動作("+show1(x)+")です。動作の結果で計算するときは「…してから」か「… の 結果 を …」を使ってください")
 		}
 	}
+	if hint := decimalOpHint(op, a, b); hint != "" {
+		c.fail(n.Line, hint)
+	}
 	switch op {
 	case KwKatsu, KwMataha:
 		c.expect(a, BOOL, n.Line, "「"+op+"」の左")
@@ -1687,6 +1690,32 @@ func (c *Checker) inferBinOp(n *BinOp, env *TEnv) Type {
 	c.expect(a, NUM, n.Line, "「"+op+"」の左")
 	c.expect(b, NUM, n.Line, "「"+op+"」の右")
 	return NUM
+}
+
+// decimalOpFuncs は、十進数(「十進」の 十進)に演算子を使ったときに案内する関数(Python 版の DECIMAL_OP_FUNCS と同じ)
+var decimalOpFuncs = map[string]string{
+	"+":  "a に b を 十進加算する",
+	"-":  "a から b を 十進減算する",
+	"*":  "a に b を 十進乗算する",
+	"/":  "a を b で 桁数 へ 端数方式 に 十進除算する",
+	"<":  "a を b で 十進比較する",
+	">":  "a を b で 十進比較する",
+	"<=": "a を b で 十進比較する",
+	">=": "a を b で 十進比較する",
+}
+
+func isDecimalType(t Type) bool {
+	tc, ok := prune(t).(*TCon)
+	return ok && len(tc.Args) == 0 && (tc.Name == "十進" || strings.HasSuffix(tc.Name, "内の十進"))
+}
+
+// decimalOpHint は、十進数に「+」などを使ったときのエラーの文(そうでなければ "")
+func decimalOpHint(op string, a, b Type) string {
+	f, ok := decimalOpFuncs[op]
+	if !ok || !(isDecimalType(a) || isDecimalType(b)) {
+		return ""
+	}
+	return "十進数には「" + op + "」を使えません。「十進」の関数で「" + f + "」のように書きます(「1.5」 を 十進にする のように、数は文字列から十進数にします)"
 }
 
 func (c *Checker) needKind(t Type, kinds []string, line Pos, message string) {
