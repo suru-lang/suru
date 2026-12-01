@@ -23,16 +23,18 @@ a から b を 両端日数にする とは （a から b を 日数差にする
 # --- 利息 ---
 
 # The interest on the principal at the annual rate for the number of days (principal × rate × days ÷ 365), in whole yen rounded with the method.
+# It is computed with `十進積除算する`, so a large principal with many digits does not overflow on the way in compiled programs.
 十進 を 十進 で 数 へ 端数方式 に 日割利息計算する は 十進
 元金 を 年利 で 日数 へ 方式 に 日割利息計算する とは
-  （（元金 に 年利 を 十進乗算する） に （日数 を 0 で 十進作成する） を 十進乗算する） を （365 を 0 で 十進作成する） で 0 へ 方式 に 十進除算する
+  （元金 と 年利 と （日数 を 0 で 十進作成する）） を （365 を 0 で 十進作成する） で 0 へ 方式 に 十進積除算する
 例えば （（「1000000」 を 十進にする） を （「0.002」 を 十進にする） で 30 へ 切捨 に 日割利息計算する） は （164 と 0 の 十進） です
 例えば （（「1000000」 を 十進にする） を （「0.015」 を 十進にする） で 365 へ 切捨 に 日割利息計算する） は （15000 と 0 の 十進） です
+例えば （（「1000000000000.0000」 を 十進にする） を （「0.00125」 を 十進にする） で 365 へ 切捨 に 日割利息計算する） は （1250000000 と 0 の 十進） です
 
 # The interest on the principal at the annual rate for the number of months (principal × rate × months ÷ 12), in whole yen rounded with the method.
 十進 を 十進 で 数 へ 端数方式 に 月割利息計算する は 十進
 元金 を 年利 で 月数 へ 方式 に 月割利息計算する とは
-  （（元金 に 年利 を 十進乗算する） に （月数 を 0 で 十進作成する） を 十進乗算する） を （12 を 0 で 十進作成する） で 0 へ 方式 に 十進除算する
+  （元金 と 年利 と （月数 を 0 で 十進作成する）） を （12 を 0 で 十進作成する） で 0 へ 方式 に 十進積除算する
 例えば （（「1000000」 を 十進にする） を （「0.015」 を 十進にする） で 1 へ 切捨 に 月割利息計算する） は （1250 と 0 の 十進） です
 
 # --- 利子の源泉税 ---

@@ -27,22 +27,57 @@
 数 を 十冪にする は 数
 n を 十冪にする とは もし n <= 0 ならば 1 そうでなければ 10 * （n - 1 を 十冪にする）
 
-# The integer quotient a ÷ b rounded with the method (b is not 0; the sign is a's sign times b's).
-数 を 数 で 端数方式 に 整数丸めする は 数
-a を b で 方式 に 整数丸めする とは
-  もし （a < 0） = （b < 0） ならば 絶対商 そうでなければ 0 - 絶対商
-ただし 甲 とは a を 絶対値にする
+# The largest integer that compiled programs hold (2^62 - 1).
+整数上限 は 数
+整数上限 とは 4611686018427387903
+
+# Whether a × m (both 0 or more) stays within ±2^62, the integers of compiled programs.
+数 に 数 が 積安全である は 真偽
+a に m が 積安全である とは a = 0 または m <= （整数上限 - 整数上限 % a） / a
+
+# The quotient and the remainder of x ÷ b (x is 0 or more, b above 0).
+数 を 数 で 整数商余にする は 数 の リスト
+x を b で 整数商余にする とは （（x - x % b） / b） と （x % b）
+
+# The quotient and the remainder of a × m ÷ b (all 0 or more, b above 0). When a × m does not fit in ±2^62 it works one bit of m at a time,
+# so nothing on the way goes over ±2^62 as long as the quotient fits and b is below 2^60.
+数 に 数 を 数 で 掛除算する は 数 の リスト
+a に m を b で 掛除算する とは
+  もし a に m が 積安全である ならば （a * m） を b で 整数商余にする
+  そうでなければ （余部 の 先頭 + 商部 * m） と （余部 の 最後）
+ただし 割 とは a を b で 整数商余にする
+ただし 商部 とは 割 の 先頭
+ただし 余部 とは （割 の 最後） に m を b で 倍加除算する
+
+# The quotient and the remainder of r × m ÷ b (r below b), doubling for each bit of m so that the remainder stays below 3 × b.
+数 に 数 を 数 で 倍加除算する は 数 の リスト
+r に m を b で 倍加除算する とは
+  もし m = 0 ならば （0 と 0）
+  そうでなければ （（半 の 先頭） * 2 + 繰） と （余 - 繰 * b）
+ただし 半 とは r に （（m - m % 2） / 2） を b で 倍加除算する
+ただし 余 とは （半 の 最後） * 2 + （もし m % 2 = 1 ならば r そうでなければ 0）
+ただし 繰 とは （余 - 余 % b） / b
+
+# |a| × |m| ÷ |b| rounded to an integer with the method, negative when 負 is 真 (b is not 0).
+# The remainder is compared with b - 余 rather than doubled, so a large b does not go over ±2^62 either.
+数 に 数 を 数 で 端数方式 へ 真偽 より 積商丸めする は 数
+a に m を b で 方式 へ 負 より 積商丸めする とは もし 負 ならば 0 - 絶対商 そうでなければ 絶対商
 ただし 乙 とは b を 絶対値にする
-ただし 余 とは 甲 % 乙
-ただし 商 とは （甲 - 余） / 乙
-ただし 絶対商 とは もし 方式 が 上げる方式である ならば 商 + 1 そうでなければ 商
-ただし 方式 が 上げる方式である とは
+ただし 割 とは （a を 絶対値にする） に （m を 絶対値にする） を 乙 で 掛除算する
+ただし 商 とは 割 の 先頭
+ただし 余 とは 割 の 最後
+ただし 絶対商 とは もし 上げる ならば 商 + 1 そうでなければ 商
+ただし 上げる とは
   もし 方式 が
-    四捨五入 ならば 余 * 2 >= 乙
-    五捨六入 ならば 余 * 2 > 乙
+    四捨五入 ならば 余 > 0 かつ 余 >= 乙 - 余
+    五捨六入 ならば 余 > 乙 - 余
     切捨 ならば 偽
     切上 ならば 余 > 0
-    『銀行丸め』 ならば 余 * 2 > 乙 または （余 * 2 = 乙 かつ 商 % 2 = 1）
+    『銀行丸め』 ならば 余 > 乙 - 余 または （余 > 0 かつ 余 = 乙 - 余 かつ 商 % 2 = 1）
+
+# The integer quotient a ÷ b rounded with the method (b is not 0; the sign is a's sign times b's).
+数 を 数 で 端数方式 に 整数丸めする は 数
+a を b で 方式 に 整数丸めする とは a に 1 を b で 方式 へ （（a < 0） != （b < 0）） より 積商丸めする
 
 # The decimal with n digits after the point for the integer q (q × 10^(-n)); a negative n means q × 10^(-n) with 0 digits.
 数 を 数 で 桁作成する は 十進
@@ -56,19 +91,35 @@ s を 数字値にする とは もし s = 「」 ならば 0 そうでなけれ
 文字列 が 数字だけである は 真偽
 s が 数字だけである とは （s を 文字分解する） が （c を 受け取って （c を 文字コードにする） >= 48 かつ （c を 文字コードにする） <= 57 を 返すこと） で 全部真である
 
+# s without the 「0」 at its start (「」 for all zeros).
+文字列 を 先頭零除去する は 文字列
+s を 先頭零除去する とは もし s が 「0」 で 先頭一致である ならば （s から 1 を 先頭削除する） を 先頭零除去する そうでなければ s
+
+# The most digits a decimal read from a string has, in all and after the point: 18, so that it fits in the integers of compiled programs (±2^62).
+十進の最大桁数 は 数
+十進の最大桁数 とは 18
+
 # --- 作る ---
 
 # Reads a decimal from a string like 「1234.50」, 「-0.05」, 「1,234」 (commas are skipped), 「+3」 or 「1.5e-3」.
 # Spaces around it are removed. A string that is not a number is a 失敗 with the reason.
+# A decimal holds at most 18 digits (`十進の最大桁数`) in all and after the point, so that it fits in the integers of compiled programs (±2^62):
+# a longer one is a 失敗 too, in the interpreter as well, instead of a number with digits lost or a program that stops.
 文字列 を 十進読取する は （十進 と 文字列） の 成否
 s を 十進読取する とは
   もし 本体 = 「」 ならば 理由 の 失敗
   そうでなければ もし 指数部群 の 長さ > 2 ならば 理由 の 失敗
   そうでなければ もし 部分群 の 長さ > 2 ならば 理由 の 失敗
   そうでなければ もし 整数部 = 「」 かつ 小数部 = 「」 ならば 理由 の 失敗
-  そうでなければ もし （整数部 が 数字だけである） かつ （小数部 が 数字だけである） かつ 指数可である ならば 結果値 の 成功
-  そうでなければ 理由 の 失敗
+  そうでなければ もし （整数部 が 数字だけである） = 偽 または （小数部 が 数字だけである） = 偽 または （指数可である） = 偽 ならば 理由 の 失敗
+  そうでなければ もし 指数数字 の 長さ > 4 または 有効桁数 + 零足し > 十進の最大桁数 または 点後 > 十進の最大桁数 ならば 桁理由 の 失敗
+  そうでなければ 結果値 の 成功
 ただし 理由 とは （12300 を 文字にする） + s + （12301 を 文字にする） + 「は十進数として読めません」
+ただし 桁理由 とは （12300 を 文字にする） + s + （12301 を 文字にする） + 「は桁が多すぎます(十進は全部で 18 桁、小数点の後も 18 桁までです)」
+ただし 数字群 とは （整数部 + 小数部） を 先頭零除去する
+ただし 有効桁数 とは 数字群 の 長さ
+ただし 点後 とは 小数部 の 長さ - 指数
+ただし 零足し とは もし 点後 < 0 かつ 有効桁数 > 0 ならば 0 - 点後 そうでなければ 0
 ただし 全体 とは （（s を 空白除去する） を 「E」 から 「e」 へ 置換する） を 「,」 から 「」 へ 置換する
 ただし 負 とは 全体 が 「-」 で 先頭一致である
 ただし 本体 とは もし 負 または 全体 が 「+」 で 先頭一致である ならば 全体 から 1 を 先頭削除する そうでなければ 全体
@@ -93,6 +144,9 @@ s を 十進読取する とは
 例えば （「.5」 を 十進読取する） は （（5 と 1 の 十進） の 成功） です
 例えば （「1.2.3」 を 十進読取する） は （「「1.2.3」は十進数として読めません」 の 失敗） です
 例えば （「abc」 を 十進読取する） は （「「abc」は十進数として読めません」 の 失敗） です
+例えば （「123456789012345678.9」 を 十進読取する） は （「「123456789012345678.9」は桁が多すぎます(十進は全部で 18 桁、小数点の後も 18 桁までです)」 の 失敗） です
+例えば （「0.000000000000000001」 を 十進読取する） は （（1 と 18 の 十進） の 成功） です
+例えば （「1e18」 を 十進読取する） は （「「1e18」は桁が多すぎます(十進は全部で 18 桁、小数点の後も 18 桁までです)」 の 失敗） です
 
 # Reads a decimal from a string, like `十進読取する`. A string that is not a number stops the program (`中断する`).
 文字列 を 十進にする は 十進
@@ -104,6 +158,7 @@ s を 十進にする とは
 例えば （「1.005」 を 十進にする） は （1005 と 3 の 十進） です
 
 # A number (an integer or 小数) as a decimal, using the shortest digits that print the same number: 1.005 becomes 1.005, 0.1 becomes 0.1.
+# A number with more than 18 digits (1e19 and up, or 1e-19 and below except 0), infinity and NaN stop the program, like `十進にする`.
 数 を 十進化する は 十進
 x を 十進化する とは （x を 文字列化する） を 十進にする
 例えば （1.005 を 十進化する） は （1005 と 3 の 十進） です
@@ -174,9 +229,15 @@ a から b を 十進減算する とは a に （b を 十進符号反転する
 例えば （（「1」 を 十進にする） から （「0.01」 を 十進にする） を 十進減算する） は （99 と 2 の 十進） です
 
 # a × b, exactly (the digits after the point add up: 1.5 × 0.25 has 3).
+# When the product would not fit in the integers of compiled programs (±2^62), the zeros at the end of a and b are dropped first (`十進正規化する`), so the result has fewer digits after the point but the same value.
 十進 に 十進 を 十進乗算する は 十進
-a に b を 十進乗算する とは （a の 仮数 * b の 仮数） と （a の 桁 + b の 桁） の 十進
+a に b を 十進乗算する とは
+  もし （a の 仮数 を 絶対値にする） に （b の 仮数 を 絶対値にする） が 積安全である ならば （a の 仮数 * b の 仮数） と （a の 桁 + b の 桁） の 十進
+  そうでなければ （x の 仮数 * y の 仮数） と （x の 桁 + y の 桁） の 十進
+ただし x とは a を 十進正規化する
+ただし y とは b を 十進正規化する
 例えば （（「1.5」 を 十進にする） に （「0.25」 を 十進にする） を 十進乗算する） は （375 と 3 の 十進） です
+例えば （（「1000000000000.0000」 を 十進にする） に （「1000000.000000」 を 十進にする） を 十進乗算する） は （1000000000000000000 と 0 の 十進） です
 
 # The sum of the decimals (0 for an empty list).
 十進 の リスト を 十進合計する は 十進
@@ -191,6 +252,15 @@ d を 十進符号反転する とは （0 - d の 仮数） と d の 桁 の �
 # The absolute value of d.
 十進 を 十進絶対値にする は 十進
 d を 十進絶対値にする とは （d の 仮数 を 絶対値にする） と d の 桁 の 十進
+
+# d without the zeros at the end of the digits after the point: 1.500 becomes 1.5 and 2.00 becomes 2. The value stays the same.
+十進 を 十進正規化する は 十進
+d を 十進正規化する とは
+  もし d の 桁 > 0 かつ d の 仮数 % 10 = 0 ならば （（d の 仮数） / 10 と （d の 桁 - 1） の 十進） を 十進正規化する
+  そうでなければ d
+例えば （（「1.500」 を 十進にする） を 十進正規化する） は （15 と 1 の 十進） です
+例えば （（「2.00」 を 十進にする） を 十進正規化する） は （2 と 0 の 十進） です
+例えば （（「100」 を 十進にする） を 十進正規化する） は （100 と 0 の 十進） です
 
 # d with n digits after the point, rounded with the method. More digits than d has are filled with 0.
 # A negative n rounds to tens, hundreds and so on: `-3 へ 切捨 に` drops everything below 1000.
@@ -209,23 +279,47 @@ d を n へ 方式 に 端数処理する とは
 例えば （（「1.5」 を 十進にする） を 3 へ 切捨 に 端数処理する） は （1500 と 3 の 十進） です
 
 # a ÷ b with n digits after the point, rounded with the method (rounded once, from the exact quotient). Dividing by 0 stops the program.
+# It does not go over ±2^62 on the way as long as the result fits (`十進積除算する` is the same for a product).
 十進 を 十進 で 数 へ 端数方式 に 十進除算する は 十進
-a を b で n へ 方式 に 十進除算する とは
-  もし b の 仮数 = 0 ならば 「0 で割ることはできません」 を 中断する
-  そうでなければ もし e >= 0 ならば （（a の 仮数 * （e を 十冪にする）） を （b の 仮数） で 方式 に 整数丸めする） を n で 桁作成する
-  そうでなければ （（a の 仮数） を （b の 仮数 * （0 - e を 十冪にする）） で 方式 に 整数丸めする） を n で 桁作成する
-ただし e とは n + b の 桁 - a の 桁
+a を b で n へ 方式 に 十進除算する とは （a を 空 に 挿入する） を b で n へ 方式 に 十進積除算する
 例えば （（「10」 を 十進にする） を （「3」 を 十進にする） で 2 へ 四捨五入 に 十進除算する） は （333 と 2 の 十進） です
 例えば （（「2」 を 十進にする） を （「3」 を 十進にする） で 2 へ 四捨五入 に 十進除算する） は （67 と 2 の 十進） です
 例えば （（「-1」 を 十進にする） を （「8」 を 十進にする） で 2 へ 『銀行丸め』 に 十進除算する） は （-12 と 2 の 十進） です
 例えば （（「100000」 を 十進にする） を （「365」 を 十進にする） で 0 へ 切捨 に 十進除算する） は （273 と 0 の 十進） です
+例えば （（「1000000000000」 を 十進にする） を （「3」 を 十進にする） で 6 へ 四捨五入 に 十進除算する） は （333333333333333333 と 6 の 十進） です
+
+# The product of the decimals divided by c, with n digits after the point, rounded once with the method: `（元金 と 年利） を 年日数 で 0 へ 切捨 に 十進積除算する`.
+# Nothing on the way goes over ±2^62 in compiled programs as long as the result fits, so a large amount times a rate with many digits can still be divided.
+# Dividing by 0 stops the program. An empty list is the product 1.
+十進 の リスト を 十進 で 数 へ 端数方式 に 十進積除算する は 十進
+xs を c で n へ 方式 に 十進積除算する とは
+  もし c の 仮数 = 0 ならば 「0 で割ることはできません」 を 中断する
+  そうでなければ もし e >= 0 かつ e <= 18 かつ （（最後 の 仮数 を 絶対値にする） に 冪 が 積安全である） ならば （（前 の 仮数） に （最後 の 仮数 * 冪） を （割 の 仮数） で 方式 へ 負 より 積商丸めする） を n で 桁作成する
+  そうでなければ もし e >= 0 かつ e <= 18 ならば （（前 の 仮数 * 冪） に （最後 の 仮数） を （割 の 仮数） で 方式 へ 負 より 積商丸めする） を n で 桁作成する
+  そうでなければ もし e >= 0 ならば （（前 の 仮数 * （e を 十冪にする）） に （最後 の 仮数） を （割 の 仮数） で 方式 へ 負 より 積商丸めする） を n で 桁作成する
+  そうでなければ （（前 の 仮数） に （最後 の 仮数） を （割 の 仮数 * （0 - e を 十冪にする）） で 方式 へ 負 より 積商丸めする） を n で 桁作成する
+ただし 正群 とは xs の それぞれ を 十進正規化する
+ただし 前 とは もし 正群 の 長さ <= 1 ならば （1 と 0 の 十進） そうでなければ （正群 から （正群 の 長さ - 1） を 先頭取得する） を 十進合積する
+ただし 最後 とは もし 正群 = 空 ならば （1 と 0 の 十進） そうでなければ 正群 の 最後
+ただし 割 とは c を 十進正規化する
+ただし e とは n + 割 の 桁 - 前 の 桁 - 最後 の 桁
+ただし 冪 とは e を 十冪にする
+ただし 負 とは （（前 の 仮数 < 0） != （最後 の 仮数 < 0）） != （割 の 仮数 < 0）
+例えば （（「1000000」 を 十進にする） と （「0.002」 を 十進にする） と （「30」 を 十進にする）） を （「365」 を 十進にする） で 0 へ 切捨 に 十進積除算する は （164 と 0 の 十進） です
+例えば （（「1000000000000.0000」 を 十進にする） と （「0.00125」 を 十進にする） と （「365」 を 十進にする）） を （「365」 を 十進にする） で 0 へ 切捨 に 十進積除算する は （1250000000 と 0 の 十進） です
+例えば （（4000000000000000000 を 0 で 十進作成する） と （「3」 を 十進にする）） を （「4」 を 十進にする） で 0 へ 四捨五入 に 十進積除算する は （3000000000000000000 と 0 の 十進） です
+例えば （空 を （「8」 を 十進にする） で 3 へ 四捨五入 に 十進積除算する） は （125 と 3 の 十進） です
+
+# The product of the decimals (1 for an empty list).
+十進 の リスト を 十進合積する は 十進
+xs を 十進合積する とは xs を （1 と 0 の 十進） から （p と x を 受け取って p に x を 十進乗算する を 返すこと） で 畳み込みする
 
 # --- 比べる ---
 
 # -1 when a < b, 0 when they are equal in value (1.5 and 1.50 are equal) and 1 when a > b.
 十進 を 十進 で 十進比較する は 数
 a を b で 十進比較する とは もし x の 仮数 < y の 仮数 ならば -1 そうでなければ もし x の 仮数 > y の 仮数 ならば 1 そうでなければ 0
-ただし 揃 とは a と b を 桁揃えする
+ただし 揃 とは （a を 十進正規化する） と （b を 十進正規化する） を 桁揃えする
 ただし x とは 揃 の 先頭
 ただし y とは 揃 の 最後
 例えば （（「1.5」 を 十進にする） を （「1.50」 を 十進にする） で 十進比較する） は 0 です
@@ -244,4 +338,5 @@ d が 十進零である とは d の 仮数 = 0
 十進 が 十進負である は 真偽
 d が 十進負である とは d の 仮数 < 0
 
-十冪にする と 整数丸めする と 桁作成する と 数字値にする と 数字だけである と 桁揃えする は 非公開とする
+十冪にする と 整数丸めする と 桁作成する と 数字値にする と 数字だけである と 桁揃えする と 先頭零除去する と
+  整数上限 と 積安全である と 整数商余にする と 掛除算する と 倍加除算する と 積商丸めする と 十進合積する は 非公開とする
