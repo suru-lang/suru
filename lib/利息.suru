@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 sugarsweetrobotics(lib/LICENSE)
-# The interest library of Suru: day-count interest, compound interest, the withholding tax on interest, loan repayment schedules and prepayment, on top of 「十進」.
+# The interest library of Suru: day-count interest, compound interest, the withholding tax on interest, loan repayment schedules (with bonus payments too) and prepayment, on top of 「十進」.
 # Write `「利息」 を 読み込む` in your file and use the names with the `利息内の` prefix, like `利息内の日割利息計算する`.
 #
 # Amounts and rates are decimals of 「十進」 (an annual rate of 0.2% is `「0.002」 を 十進にする`). Interest is computed exactly and rounded once to whole yen with the rounding method you give (banks usually use `切捨`).
@@ -101,6 +101,50 @@ a から b を 両端日数にする とは （a から b を 日数差にする
   そうでなければ 予定
 ただし 行 とは 回 は i で 返済額 は （元金分 に 利息 を 十進加算する） で 元金分 は 元金分 で 利息分 は 利息 で 残高 は （残 から 元金分 を 十進減算する） の 返済
 
+# --- ボーナス併用返済 ---
+
+# The schedule of an equal-payment loan with bonus payments (ボーナス併用): the bonus part of the principal is repaid with equal payments every 6 months at the rate ÷ 2, and the rest monthly like `元利均等返済表作成する`.
+# 初回 is the number of the first payment with a bonus (1 to 6); the bonus payments come every 6th payment after it. Each line has the month's payment, principal and interest of both parts added up, and the balance of both.
+# Each bonus payment's interest is the bonus balance × rate × 6 ÷ 12, below 1 yen dropped. The bonus payment is rounded up to whole yen like `元利均等返済額計算する`.
+十進 を 十進 で 数 に 十進 から 数 より ボーナス併用返済表作成する は 返済 の リスト
+元金 を 年利 で 回数 に 賞与分 から 初回 より ボーナス併用返済表作成する とは 月々 を 賞与々 で 賞与分 から 初回 へ 返済併合する
+ただし 月々 とは （元金 から 賞与分 を 十進減算する） を 年利 で 回数 に 元利均等返済表作成する
+ただし 賞与回数 とは （回数 - 初回） / 6 + 1 を 切捨する
+ただし 賞与々 とは 賞与分 を 年利 で 賞与回数 に 1 から 賞与額 へ 賞与表作成する
+ただし 賞与額 とは 賞与分 を 年利 で 賞与回数 に 半年均等額計算する
+
+例えば （（（「1200000」 を 十進にする） を （「0.012」 を 十進にする） で 12 に （「600000」 を 十進にする） から 6 より ボーナス併用返済表作成する） から 6 を 番目取得する） は
+  （回 は 6 で 返済額 は （353029 と 0 の 十進） で 元金分 は （349079 と 0 の 十進） で 利息分 は （3950 と 0 の 十進） で 残高 は （601791 と 0 の 十進） の 返済） です
+
+# The equal payment every 6 months (rate ÷ 2 per period), rounded up to whole yen.
+十進 を 十進 で 数 に 半年均等額計算する は 十進
+元金 を 年利 で 回数 に 半年均等額計算する とは
+  もし 年利 が 十進零である ならば 元金 を 回数 で 元金按分する
+  そうでなければ （（元金 を 十進小数にする） * 期利 / （1 - （1 + 期利） ^ （0 - 回数））） を 十進化して 0 へ 切上 に 端数処理する
+ただし 期利 とは （年利 を 十進小数にする） / 2
+
+# The bonus payments from number i on, with the balance 残 (回 is the number of the bonus payment).
+十進 を 十進 で 数 に 数 から 十進 へ 賞与表作成する は 返済 の リスト
+残 を 年利 で 回数 に i から 額 へ 賞与表作成する とは
+  もし i > 回数 または 残 が 十進零である ならば 空
+  そうでなければ 行 を （（行 の 残高） を 年利 で 回数 に （i + 1） から 額 へ 賞与表作成する） に 挿入する
+ただし 利息 とは 残 を 年利 で 6 へ 切捨 に 月割利息計算する
+ただし 予定 とは 額 から 利息 を 十進減算する
+ただし 元金分 とは もし i = 回数 または （予定 を 残 で 十進比較する） > 0 ならば 残 そうでなければ 予定
+ただし 行 とは 回 は i で 返済額 は （元金分 に 利息 を 十進加算する） で 元金分 は 元金分 で 利息分 は 利息 で 残高 は （残 から 元金分 を 十進減算する） の 返済
+
+# Adds the bonus payments to the monthly lines on the bonus months. 賞与残 is the bonus balance so far.
+返済 の リスト を 返済 の リスト で 十進 から 数 へ 返済併合する は 返済 の リスト
+空 を 賞与々 で 賞与残 から 初回 へ 返済併合する とは 空
+先頭 は m で 残り は 他 を 賞与々 で 賞与残 から 初回 へ 返済併合する とは
+  もし 賞与月 ならば 合計行 を （他 を （賞与々 の 残り） で （b の 残高） から 初回 へ 返済併合する） に 挿入する
+  そうでなければ 月行 を （他 を 賞与々 で 賞与残 から 初回 へ 返済併合する） に 挿入する
+ただし 賞与月 とは 賞与々 != 空 かつ （m の 回） >= 初回 かつ （（m の 回） - 初回） % 6 = 0
+ただし b とは 賞与々 の 先頭
+ただし 月行 とは 回 は （m の 回） で 返済額 は （m の 返済額） で 元金分 は （m の 元金分） で 利息分 は （m の 利息分） で 残高 は （（m の 残高） に 賞与残 を 十進加算する） の 返済
+ただし 合計行 とは 回 は （m の 回） で 返済額 は （（m の 返済額） に （b の 返済額） を 十進加算する） で 元金分 は （（m の 元金分） に （b の 元金分） を 十進加算する）
+  で 利息分 は （（m の 利息分） に （b の 利息分） を 十進加算する） で 残高 は （（m の 残高） に （b の 残高） を 十進加算する） の 返済
+
 # --- 複利 ---
 
 # The principal and interest after the number of years with interest added once a year (1年複利). Each year's interest is rounded to whole yen with the method and then added.
@@ -138,4 +182,4 @@ a から b を 両端日数にする とは （a から b を 日数差にする
   そうでなければ 次 を 年利 で 毎回 に （n + 1） から 回数集計する
 ただし 次 とは （残 に （残 を 年利 で 1 へ 切捨 に 月割利息計算する） を 十進加算する） から 毎回 を 十進減算する
 
-元金按分する と 返済表作成する と 複利繰返する と 回数集計する は 非公開とする
+元金按分する と 返済表作成する と 複利繰返する と 回数集計する と 半年均等額計算する と 賞与表作成する と 返済併合する は 非公開とする
