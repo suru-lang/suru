@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 sugarsweetrobotics(lib/LICENSE)
-# The interest library of Suru: day-count interest, the withholding tax on interest and loan repayment schedules, on top of 「十進」.
+# The interest library of Suru: day-count interest, compound interest, the withholding tax on interest, loan repayment schedules and prepayment, on top of 「十進」.
 # Write `「利息」 を 読み込む` in your file and use the names with the `利息内の` prefix, like `利息内の日割利息計算する`.
 #
 # Amounts and rates are decimals of 「十進」 (an annual rate of 0.2% is `「0.002」 を 十進にする`). Interest is computed exactly and rounded once to whole yen with the rounding method you give (banks usually use `切捨`).
@@ -99,4 +99,41 @@ a から b を 両端日数にする とは （a から b を 日数差にする
   そうでなければ 予定
 ただし 行 とは 回 は i で 返済額 は （元金分 に 利息 を 十進加算する） で 元金分 は 元金分 で 利息分 は 利息 で 残高 は （残 から 元金分 を 十進減算する） の 返済
 
-元金按分する と 返済表作成する は 非公開とする
+# --- 複利 ---
+
+# The principal and interest after the number of years with interest added once a year (1年複利). Each year's interest is rounded to whole yen with the method and then added.
+十進 を 十進 で 数 へ 端数方式 に 複利計算する は 十進
+元金 を 年利 で 年数 へ 方式 に 複利計算する とは 元金 を 年利 で 年数 へ 12 から 方式 に 複利繰返する
+例えば （（「1000000」 を 十進にする） を （「0.003」 を 十進にする） で 3 へ 切捨 に 複利計算する） は （1009027 と 0 の 十進） です
+
+# The same with interest added every half year (半年複利, as for many time deposits): each half year's interest is principal × rate × 6 ÷ 12.
+十進 を 十進 で 数 へ 端数方式 に 半年複利計算する は 十進
+元金 を 年利 で 年数 へ 方式 に 半年複利計算する とは 元金 を 年利 で （年数 * 2） へ 6 から 方式 に 複利繰返する
+例えば （（「1000000」 を 十進にする） を （「0.003」 を 十進にする） で 3 へ 切捨 に 半年複利計算する） は （1009032 と 0 の 十進） です
+
+# Adds the interest for the months, rounded, the number of times.
+十進 を 十進 で 数 へ 数 から 端数方式 に 複利繰返する は 十進
+元金 を 年利 で 回数 へ 月数 から 方式 に 複利繰返する とは
+  もし 回数 <= 0 ならば 元金
+  そうでなければ 次 を 年利 で （回数 - 1） へ 月数 から 方式 に 複利繰返する
+ただし 次 とは 元金 に （元金 を 年利 で 月数 へ 方式 に 月割利息計算する） を 十進加算する
+
+# --- 繰上返済 ---
+# The number of monthly payments of 毎回 that repay the balance (the last one may be smaller), with each month's interest computed like `元利均等返済表作成する`.
+# Use it for prepayment that shortens the loan (期間短縮型): the balance after the prepayment with the same payment. For prepayment that lowers the payment (返済額軽減型), use `元利均等返済額計算する` with the new balance and the payments left.
+# A payment not larger than the first month's interest never repays the loan and gives a 失敗.
+十進 を 十進 で 十進 に 返済回数計算する は （数 と 文字列） の 成否
+残高 を 年利 で 毎回 に 返済回数計算する とは
+  もし （毎回 を 初回利息 で 十進比較する） <= 0 ならば 「毎回の返済額が利息より多くないので、返し終わりません」 の 失敗
+  そうでなければ （残高 を 年利 で 毎回 に 0 から 回数集計する） の 成功
+ただし 初回利息 とは 残高 を 年利 で 1 へ 切捨 に 月割利息計算する
+例えば （（「1000000」 を 十進にする） を （「0.012」 を 十進にする） で （「83876」 を 十進にする） に 返済回数計算する） は （12 の 成功） です
+例えば （（「617124」 を 十進にする） を （「0.012」 を 十進にする） で （「83876」 を 十進にする） に 返済回数計算する） は （8 の 成功） です
+
+十進 を 十進 で 十進 に 数 から 回数集計する は 数
+残 を 年利 で 毎回 に n から 回数集計する とは
+  もし （残 が 十進零である） または （残 が 十進負である） ならば n
+  そうでなければ 次 を 年利 で 毎回 に （n + 1） から 回数集計する
+ただし 次 とは （残 に （残 を 年利 で 1 へ 切捨 に 月割利息計算する） を 十進加算する） から 毎回 を 十進減算する
+
+元金按分する と 返済表作成する と 複利繰返する と 回数集計する は 非公開とする
