@@ -63,6 +63,7 @@ kumu 実行           # build 出力/挨拶 and run it (run; arguments after -- 
 kumu 作る           # only build 出力/挨拶 (build; -O0 to -O3 and --検査なし work too)
 kumu 初期化         # create the skeleton in the current folder (init)
 kumu 新規 店 --対象 web   # create a web app for 屋台 (suru-lang/web) in 店/
+kumu 新規 計数 --対象 browser   # create an app that runs in the browser (WebAssembly) in 計数/
 kumu 追加 github.com/someone/計算   # add a dependency; without a version, the newest tag (add; …@1.2.0 picks a version)
 kumu 更新           # move dependencies to their newest tags (update; kumu 更新 計算 updates just one)
 kumu 削除 計算      # remove a dependency (remove)
@@ -144,6 +145,13 @@ Writing `対象 とは 「arduino-uno」` in 組.suru makes 作る and 書き込
 A Suru program can be built into WebAssembly (.wasm) and run on a web page. The page is written in the style of Elm (model, update and draw), the same as `アプリ実行する` of gui-sdl3. The screen is written with 【画面】, one part per line. The example is `examples/ブラウザ/そろばん.suru` (soroban practice: move the beads, and it scores mental-addition and read-aloud problems).
 
 ```sh
+kumu 新規 計数 --対象 browser    # a counter app in 計数/ (本体.suru, 公開/index.html and tests)
+cd 計数 && kumu 実行             # builds 出力/ブラウザ/ and shows it at http://localhost:8000/
+```
+
+Without kumu, `suruc` builds one file:
+
+```sh
 suruc --対象 browser 数え.suru   # makes 数え.wasm, suru-browser.js and 数え.html
 python3 -m http.server           # run in this folder and open http://localhost:8000/数え.html
 ```
@@ -179,7 +187,7 @@ m を 見本描画する とは 以下の【画面】です
 以上です
 ```
 
-The tool is [wasi-sdk](https://github.com/WebAssembly/wasi-sdk). Unpack a release `wasi-sdk-25.0-…` (arm64-macos or x86_64-macos on macOS) and put its folder in the environment variable `WASI_SDK_PATH` (it is found without it in `/opt/wasi-sdk` and `~/wasi-sdk`). For now only the Go `suruc` can build it (not kumu yet). The rules are in "For the browser (WebAssembly)" below.
+The tool is [wasi-sdk](https://github.com/WebAssembly/wasi-sdk). Unpack a release `wasi-sdk-25.0-…` (arm64-macos or x86_64-macos on macOS) and put its folder in the environment variable `WASI_SDK_PATH` (it is found without it in `/opt/wasi-sdk` and `~/wasi-sdk`). The Python `suru --翻訳` cannot build it yet. The rules are in "For the browser (WebAssembly)" below.
 
 ### VS Code extension
 
@@ -2012,7 +2020,8 @@ a に b を 十進加算して 表示する                                # 0.3
 3. **【画面】 is one part per line.** A line is `札.組名 内容 → 知らせ`, with children indented deeper. `札` is a Japanese name (段, 見出し, 文, 字, ボタン, 入力欄, 選択, 一覧, 項目, 表 and so on) or an HTML name (div and so on), `.組名` is a CSS class, `内容` is an expression for the text (the value for 入力欄), and after `→` comes the message for a press (for 入力欄 and 選択, a function that makes the message from the new text). `差込 式` puts a list of parts there, and `@名前 式` is an attribute of the part just above (boolean attributes like `disabled` are left out when the value is 「」 or 「偽」). `#` starts a comment. It expands to calls of `要素作成する`, `組付けする`, `属性付けする`, `押下時付けする` and `入力時付けする`, which can also be written by hand.
 4. **Only what changed is drawn again.** On every message `suru-browser.js` calls the update and then the draw function, compares the parts with the previous ones and changes only the DOM that differs (the text being typed in an input and the value of a select stay as they are). Events go back to Suru by their number, counting the parts from the front. A `読上` part is read aloud in Japanese (Web Speech API) when it appears with a new key.
 5. **GC between calls.** In WebAssembly the local variables of functions are outside the memory, where the conservative GC cannot see them. So the GC runs when a call from the page (a message, a tick or a draw) has ended and the only Suru values are in handles and globals. Memory used inside one call is not collected until it ends.
-6. **What does not work.** Threads, networking (sockets), processes, pipes, signals and files cannot be used (networking is a runtime error, and C libraries other than 「c」 and 「m」 are build errors). 「試行する」 works through WebAssembly exceptions, which every browser supports. `suru` and `kumu 実行` cannot draw a page, so check the draw and update functions with examples and tests in `suru --試験` (`頁文字列化する` turns parts into JSON to compare). The Python version (`suru --翻訳`) and kumu cannot make a .wasm yet.
+6. **What does not work.** Threads, networking (sockets), processes, pipes, signals and files cannot be used (networking is a runtime error, and C libraries other than 「c」 and 「m」 are build errors). 「試行する」 works through WebAssembly exceptions, which every browser supports. `suru` cannot draw a page, so check the draw and update functions with examples and tests in `suru --試験` or `kumu 試験` (`頁文字列化する` turns parts into JSON to compare). The Python version (`suru --翻訳`) cannot make a .wasm yet.
+7. **kumu builds it with `対象 とは 「browser」`.** `kumu 新規 名前 --対象 browser` creates `組.suru` with that line, `本体.suru` (a counter app that gives out `app`), `公開/index.html` and `公開/見た目.css`, and `試験/例.suru`, which loads the entry as `「名前/本体」` and tests the update and draw functions. `kumu 作る` puts `名前.wasm`, `suru-browser.js` and the files of `公開/` into `出力/ブラウザ/` (with an `index.html` skeleton when `公開/` has none), so the folder can be put on any web server as it is. `kumu 実行` builds it and shows that folder at `http://localhost:8000/` (`--ポート` changes the port). `kumu 試験` runs the tests on this computer, not in the browser, and C sources and link arguments cannot be used.
 
 ## License
 

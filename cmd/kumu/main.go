@@ -63,6 +63,11 @@ const usage = `使い方: kumu <命令> [オプション]
 ウェブアプリ:
   kumu 新規 名前 --対象 web  屋台(suru-lang/web)のウェブアプリの雛形を作る
 
+ブラウザで動く画面(組.suru に「対象 とは 「browser」」と書く。wasi-sdk が要ります):
+  kumu 新規 名前 --対象 browser  雛形を作る
+  kumu 作る  出力/ブラウザ/ に 名前.wasm と suru-browser.js と 公開/ のファイルを置く
+  kumu 実行  作って http://localhost:8000/ で見せる(--ポート 番号 で変えられます)
+
 他の言語から呼ぶ共有ライブラリ(組.suru に「種類 とは 「共有ライブラリ」」と書く):
   kumu 新規 名前 --共有ライブラリ  雛形を作る(--shared)
   kumu 作る  出力/ に lib名前.so(macOS は .dylib、Windows は .dll と .dll.a)と 名前.h を作る
@@ -118,7 +123,7 @@ func (k *kumu) run(args []string) int {
 		rest, target, ok := targetOption(rest)
 		rest, target, ok = sharedOption(rest, target, ok)
 		if !ok || len(rest) != 1 {
-			fmt.Fprintln(k.stderr, "使い方: kumu 新規 名前 [--対象 基板か web | --共有ライブラリ]")
+			fmt.Fprintln(k.stderr, "使い方: kumu 新規 名前 [--対象 基板か web か browser | --共有ライブラリ]")
 			return 2
 		}
 		name := rest[0]
@@ -128,6 +133,8 @@ func (k *kumu) run(args []string) int {
 		next := "kumu 実行"
 		if target == WebTarget {
 			next = "kumu 実行。http://localhost:8080/ を開きます"
+		} else if isBrowserTarget(target) {
+			next = "kumu 実行。http://localhost:8000/ を開きます"
 		} else if target == SharedTarget {
 			next = "kumu 作る。出力/ にライブラリとヘッダができます"
 		} else if target != "" {
@@ -139,7 +146,7 @@ func (k *kumu) run(args []string) int {
 		rest, target, ok := targetOption(rest)
 		rest, target, ok = sharedOption(rest, target, ok)
 		if !ok || len(rest) != 0 {
-			fmt.Fprintln(k.stderr, "使い方: kumu 初期化 [--対象 基板か web | --共有ライブラリ]")
+			fmt.Fprintln(k.stderr, "使い方: kumu 初期化 [--対象 基板か web か browser | --共有ライブラリ]")
 			return 2
 		}
 		abs, err := filepath.Abs(k.dir)
@@ -177,7 +184,7 @@ func (k *kumu) run(args []string) int {
 		case (a == "--対象" || a == "--target") && i+1 < len(rest) && cmd != "試験":
 			target = rest[i+1]
 			i++
-		case (a == "--ポート" || a == "--port") && i+1 < len(rest) && cmd == "書き込む":
+		case (a == "--ポート" || a == "--port") && i+1 < len(rest) && (cmd == "書き込む" || cmd == "実行"):
 			port = rest[i+1]
 			i++
 		case a == "--":
@@ -211,8 +218,18 @@ func (k *kumu) run(args []string) int {
 	if target == "" {
 		target = p.Target
 	}
+	// ブラウザ向けでも、試験は更新と描画をこの計算機で動かす
+	if isBrowserTarget(target) && cmd != "試験" {
+		return k.browserRun(cmd, p, opt, check, port)
+	}
+	if isBrowserTarget(target) {
+		target = ""
+	}
 	if target != "" {
 		return k.mcu(cmd, p, target, port)
+	}
+	if port != "" {
+		return k.fail(errors.New("--ポート は、書き込む とブラウザ向けの 実行 に使います"))
 	}
 	cb, err := PrepareC(p, deps, k.stderr)
 	if err != nil {
