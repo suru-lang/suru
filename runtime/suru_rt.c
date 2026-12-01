@@ -36,6 +36,11 @@
 #include <dirent.h>
 #include <direct.h>
 #include <unistd.h>
+#elif defined(__wasi__)
+/* ブラウザ向け(WebAssembly、wasi-libc)。スレッド・通信・プロセスはない。「ブラウザ向け」の節 */
+#include <dirent.h>
+#include <sys/time.h>
+#include <unistd.h>
 #else
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -101,6 +106,18 @@ static const char *net_strerror(void) {
 #else
 #define sock_close close
 #define net_strerror() strerror(errno)
+#endif
+#ifdef __wasi__
+/* ブラウザ向け(WebAssembly)はスレッドが1つなので、表示を混ぜないための錠は要らない。
+   パイプ・名前つきの通路もないので、作る前に止める(pipe_new・fifo_new) */
+#define flockfile(f) ((void)0)
+#define funlockfile(f) ((void)0)
+#define flock(fd, op) 0
+#define LOCK_EX 2
+#define LOCK_UN 8
+#define pipe(fd) (errno = ENOSYS, -1)
+#define mkfifo(path, mode) (errno = ENOSYS, -1)
+#define dup(fd) (errno = ENOSYS, -1)
 #endif
 
 /* 相手が切れても止まらず、送信のエラーにする(Windows には SIGPIPE がない) */
@@ -441,6 +458,11 @@ static char *gc_block_mem(void) {
         if (!p) gc_oom();
         char *a = (char *)(((uintptr_t)p + GC_CHUNK - 1) & ~(uintptr_t)(GC_CHUNK - 1));
         if (!VirtualAlloc(a, GC_CHUNK, MEM_COMMIT, PAGE_READWRITE)) gc_oom();
+#elif defined(__wasi__)
+        /* ブラウザ向け: mmap はないので、そろえた領域を malloc の側から取る(返さない) */
+        (void)len;
+        char *a = aligned_alloc(GC_CHUNK, GC_CHUNK);
+        if (!a) gc_oom();
 #else
         char *p = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (p == MAP_FAILED) gc_oom();
@@ -641,7 +663,9 @@ static void gc_count_alloc(SThread *t, size_t n) {
 static void *gc_alloc(int64_t size, int atomic) {
     if (size < 16) size = 16;
     if (__atomic_load_n(&rt_gc_stop, __ATOMIC_RELAXED)) rt_safepoint();
+#ifndef __wasi__
     if (gc_on && __atomic_load_n(&gc_since, __ATOMIC_RELAXED) >= gc_next) gc_request();
+#endif
     SThread *t = self_thread;
     if (size > GC_SMALL_MAX) {
         GcBlk *b = malloc(sizeof(GcBlk));
@@ -2666,6 +2690,7 @@ BI(s_ord) {
 }
 
 /* --- 通信(「通信」の組み込み)。待受口と接続は1からの番号で表す(インタプリタと同じ) --- */
+#ifndef __wasi__
 
 /* 開いているものだけを持つ(番号は増える一方で、閉じたものは表から除く) */
 /* 受け取るための読み口(ソケットから recv でまとめて読み、1文字ずつ・まとめて渡す。
@@ -3135,6 +3160,12 @@ static V net_run(Act *a) {
     }
     return 0;
 }
+#else
+/* ブラウザ向け(WebAssembly)にはソケットがない。コンパイルのときに止めるが、念のため実行時にも */
+static V net_run(Act *a) {
+    fail(a->pos, "ブラウザ向けのプログラムでは「%s」(通信)は使えません", a->name);
+}
+#endif
 
 static V mk_net(int kind, const char *name, V x, V y, int32_t pos) {
     V v = mk_act(kind, name, x, y);
@@ -6083,6 +6114,12 @@ static void export_end(int back) {
         return;
     }
     fflush(stdout);
+#ifdef __wasi__
+    /* ブラウザ向け(WebAssembly)では、関数のローカル変数がメモリの外(wasm のローカル)にあり、GC から見えない。
+       そこで GC は、出す関数の呼び出しがみな終わって する の値がどこにも無いこのときにだけ行う
+       (根は大域の値・実行時ライブラリの表・手札)。README_jp.md の「ブラウザで動かす」 */
+    if (gc_on && __atomic_load_n(&gc_since, __ATOMIC_RELAXED) >= gc_next) gc_collect();
+#endif
     pthread_mutex_lock(&world_mu);
     world_running--;
     self_thread->lo = NULL; /* もう する の値はスタックにない(このあと呼んだ側がスタックを使う) */
@@ -6488,6 +6525,8 @@ int main(int argc, char **argv) {
     SetConsoleCP(CP_UTF8);
     WSADATA wsa;
     WSAStartup(MAKEWORD(2, 2), &wsa);
+#elif defined(__wasi__)
+    /* ブラウザ向け: スレッドを作れないので、下の pthread_create が失敗してこのスタックのまま動かす */
 #else
     pthread_atfork(world_atfork_prepare, world_atfork_parent, world_atfork_child);
 #endif
@@ -6504,7 +6543,7 @@ int main(int argc, char **argv) {
     } else {
         /* 待っているだけのこのスレッドではシグナルを受けない。プロセスに送られたシグナルは
            プログラムを動かすスレッドに届くので、そこでの受付(sigprocmask)がそのまま効く */
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__wasi__)
         sigset_t all;
         sigfillset(&all);
         pthread_sigmask(SIG_BLOCK, &all, NULL);

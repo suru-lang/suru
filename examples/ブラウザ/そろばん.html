@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>そろばん練習</title>
+<style>
+  :root { --地: #fbf7ef; --字: #2b2118; --枠: #6b4a2b; --珠: #8a5a2b; --珠影: #5b3a1a; --主: #2f6f8f; }
+  body { margin: 0; background: var(--地); color: var(--字); font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  #suru-app { max-width: 760px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 1.6rem; margin: 8px 0; }
+  .成績 { font-size: 1.1rem; margin: 0; }
+  .設定 { display: flex; gap: 16px; flex-wrap: wrap; margin: 8px 0 16px; }
+  select, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #b8a68e; background: #fff; }
+  button { cursor: pointer; }
+  button.主 { background: var(--主); color: #fff; border-color: var(--主); }
+  button:disabled { opacity: .45; cursor: default; }
+  .問題 { min-height: 7rem; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .見取り { font-size: 1.6rem; font-variant-numeric: tabular-nums; border-collapse: collapse; }
+  .見取り td { text-align: right; padding: 2px 16px; border-bottom: 1px solid #e3d6c3; }
+  .読上 { font-size: 2rem; margin: 8px 0; }
+  .案内 { color: #6b5b4b; }
+  .盤 { display: flex; justify-content: center; gap: 4px; padding: 10px 12px; background: #3b2a1b; border-radius: 10px; overflow-x: auto; }
+  .桁 { display: flex; flex-direction: column; align-items: center; width: 44px; flex: none; border-radius: 4px;
+        background: linear-gradient(90deg, #f3e6cf 46%, #9b8770 46%, #9b8770 54%, #f3e6cf 54%); }
+  .天 { display: flex; flex-direction: column; height: 56px; justify-content: space-between; padding-top: 4px; }
+  .地 { display: flex; flex-direction: column; height: 152px; padding-bottom: 4px; }
+  .隙 { flex: 1; min-height: 8px; }
+  .梁 { width: 100%; height: 8px; background: #3b2a1b; }
+  .珠 { width: 42px; height: 26px; margin: 1px 0; cursor: pointer;
+        clip-path: polygon(0 50%, 30% 0, 70% 0, 100% 50%, 70% 100%, 30% 100%);
+        background: linear-gradient(180deg, #d9a06a, var(--珠) 50%, var(--珠影)); }
+  .珠:hover { filter: brightness(1.15); }
+  .盤の数 { text-align: center; min-height: 1.4em; margin: 6px 0; }
+  .操作 { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 12px 0; }
+  .結果 { text-align: center; font-size: 1.2rem; min-height: 1.5em; }
+</style>
+</head>
+<body>
+<div id="suru-app"></div>
+<script type="module">
+import { start } from "./suru-browser.js";
+start("そろばん.wasm", document.getElementById("suru-app"));
+</script>
+</body>
+</html>

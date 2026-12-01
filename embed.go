@@ -25,3 +25,8 @@ var RuntimeAVR []byte
 //
 //go:embed docs/AIの手引き.md
 var Guide string
+
+// BrowserJS はブラウザ向けのプログラム(suruc --対象 browser)を頁で動かす読み込み役(JavaScript)
+//
+//go:embed runtime/browser/suru-browser.js
+var BrowserJS []byte
