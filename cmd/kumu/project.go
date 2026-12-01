@@ -194,6 +194,10 @@ func ParseConfig(source, root string) (*Project, error) {
 			}
 			p.Entry = e
 		case "対象":
+			if isBrowserTarget(s.Value) {
+				p.Target = BrowserTarget
+				continue
+			}
 			if _, err := mcu.Lookup(s.Value); err != nil {
 				return nil, configError(&compiler.SuruError{Message: err.Error(), Line: pos}, source)
 			}
@@ -387,6 +391,9 @@ func CreateProject(dir, name string, fresh bool, target string) error {
 	}
 	if target == WebTarget {
 		return writeFiles(dir, append(webFiles(name), aiFiles()...))
+	}
+	if isBrowserTarget(target) {
+		return writeFiles(dir, append(browserFiles(name, fresh), aiFiles()...))
 	}
 	if target == SharedTarget {
 		files := []struct{ name, body string }{

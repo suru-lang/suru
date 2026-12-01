@@ -63,6 +63,7 @@ kumu 実行           # build 出力/挨拶 and run it (run; arguments after -- 
 kumu 作る           # only build 出力/挨拶 (build; -O0 to -O3 and --検査なし work too)
 kumu 初期化         # create the skeleton in the current folder (init)
 kumu 新規 店 --対象 web   # create a web app for 屋台 (suru-lang/web) in 店/
+kumu 新規 計数 --対象 browser   # create an app that runs in the browser (WebAssembly) in 計数/
 kumu 追加 github.com/someone/計算   # add a dependency; without a version, the newest tag (add; …@1.2.0 picks a version)
 kumu 更新           # move dependencies to their newest tags (update; kumu 更新 計算 updates just one)
 kumu 削除 計算      # remove a dependency (remove)
@@ -138,6 +139,55 @@ kumu 書き込む       # build, then write to the serial port it finds with avr
 ```
 
 Writing `対象 とは 「arduino-uno」` in 組.suru makes 作る and 書き込む target the microcontroller (`arduino-nano` and `arduino-nano-old`, for the old bootloader, are also available). `suruc --対象 arduino-uno 点滅.suru` also builds the .hex. The tools needed are a clang that supports AVR, avr-gcc (avr-libc) and avrdude. On macOS, install them with `brew install llvm avrdude` and `brew tap osx-cross/avr && brew install avr-gcc` (Apple's clang can't build for AVR, so kumu looks for the clang of Homebrew's llvm). On Ubuntu, use `sudo apt install clang gcc-avr avr-libc avrdude`. kumu also finds and uses the avr-gcc and avrdude installed by the Arduino IDE.
+
+### Running in the browser
+
+A Suru program can be built into WebAssembly (.wasm) and run on a web page. The page is written in the style of Elm (model, update and draw), the same as `アプリ実行する` of gui-sdl3. The screen is written with 【画面】, one part per line. The example is `examples/ブラウザ/そろばん.suru` (soroban practice: move the beads, and it scores mental-addition and read-aloud problems).
+
+```sh
+kumu 新規 計数 --対象 browser    # a counter app in 計数/ (本体.suru, 公開/index.html and tests)
+cd 計数 && kumu 実行             # builds 出力/ブラウザ/ and shows it at http://localhost:8000/
+```
+
+Without kumu, `suruc` builds one file:
+
+```sh
+suruc --対象 browser 数え.suru   # makes 数え.wasm, suru-browser.js and 数え.html
+python3 -m http.server           # run in this folder and open http://localhost:8000/数え.html
+```
+
+```
+「ブラウザ」 を 読み込んで 使う
+「標準」 を 読み込んで 使う
+
+見本 とは 回数 と 名前 の 組 です
+合図 とは 増加 か 減少 か 文 の 名前変更 です
+
+合図 を 見本 で 見本更新する は 見本 を 返す
+増加 を m で 見本更新する とは 回数 は （m の 回数 + 1） の m です
+減少 を m で 見本更新する とは 回数 は （m の 回数 - 1） の m です
+（文 の 名前変更） を m で 見本更新する とは 名前 は 文 の m です
+
+見本 を 見本描画する は 頁部品 の リスト を 返す
+m を 見本描画する とは 以下の【画面】です
+  段.数え
+    見出し 「回数: 」 + （m の 回数 を 文字列化する）
+    ボタン 「−1」 → 減少
+    ボタン 「+1」 → 増加
+    入力欄 m の 名前 → （s を 受け取って s の 名前変更 を 返すこと）
+      @placeholder 「お名前」
+    文 「こんにちは、」 + （m の 名前） + 「さん」
+以上です
+
+見本アプリ作成する は 頁アプリ を 返す
+見本アプリ作成する とは （0 と 「」 の 見本） から 見本更新すること へ 見本描画すること より 頁アプリ作成する
+
+以下は外部に出す関数です
+  見本アプリ作成する は 「app」
+以上です
+```
+
+The tool is [wasi-sdk](https://github.com/WebAssembly/wasi-sdk). Unpack a release `wasi-sdk-25.0-…` (arm64-macos or x86_64-macos on macOS) and put its folder in the environment variable `WASI_SDK_PATH` (it is found without it in `/opt/wasi-sdk` and `~/wasi-sdk`). The Python `suru --翻訳` cannot build it yet. The rules are in "For the browser (WebAssembly)" below.
 
 ### VS Code extension
 
@@ -1962,6 +2012,16 @@ a に b を 十進加算して 表示する                                # 0.3
 4. **`=` on decimals is reported by the linter.** `=` compares the digits after the point too (1.5 = 1.50 is 偽). `suru --点検` reports `=` and `!=` on values made by 「十進」, 「金額」 and 「利息」 (and by functions declared `… は 十進` in the file) as 「十進の等号」, except in examples. Using `+`, `-`, `*`, `/` or `<` on decimals is a type error that names the function to use instead (「a に b を 十進加算する」).
 5. **`小数書式にする` is as fast as before.** It only looks at the printed digits when a half is near the rounding place; otherwise it rounds with arithmetic. With many places it copies the digits instead of going over ±2^62 (`12345678.9 を 12 で 小数書式にする` is 「12345678.900000000000」). `振込名義にする` and the other functions of 「仮名」 find characters in their tables with the built-in `含有である` and `分割する` (about five times faster).
 6. **Where decimals do not go.** The small Suru for microcontrollers has no records, lists or 小数, so 「十進」, 「金額」, 「利息」, 「仮名」 and 「検査数字」 cannot be used there; keep amounts as integers of the smallest unit (32 bits on the Uno). External C functions and shared libraries cannot take or give a `十進` (a record): pass the string of `十進文字列にする` or the two integers `仮数` and `桁`. In databases, store decimals as text, NUMERIC or DECIMAL with `DB十進にする` of suru-lang/db and read them with `DB十進取出する` (not REAL or DOUBLE).
+
+### For the browser (WebAssembly)
+
+1. **`suruc --対象 browser` makes a .wasm.** The program has the same form as a shared library (only definitions at the top level). Give out a function that returns the `頁アプリ` made by `初期 から 更新 へ 描画 より 頁アプリ作成する` of `「ブラウザ」` with `以下は外部に出す関数です` under the C name `app` (it is an error without it). `suruc` also writes the loader `suru-browser.js` into the same folder, and a page skeleton (`名前.html`) when there is none yet. `--対象 ブラウザ` works too. The `.wasm` is in the WASI (preview1) form, and `suru-browser.js` has the part of WASI it uses (`表示する` goes to the console of the browser).
+2. **The page is in the style of Elm.** Give a draw function that makes a list of `頁部品` from the model (the current value of the app) and an update function `知らせ を モデル で 更新する` (the same shape as `アプリ実行する` of gui-sdl3). A part is text (`文 の 文字片`), an HTML element (`要素`) or a voice (`読上`). `時計付けする` sends a tick message at an interval given for each model (milliseconds, 0 to stop), and `開始時付けする` sends a random number of the browser (a seed for 「乱数」) as a message when the page starts. The update stays a pure function; the browser is used through parts, the clock and the start message.
+3. **【画面】 is one part per line.** A line is `札.組名 内容 → 知らせ`, with children indented deeper. `札` is a Japanese name (段, 見出し, 文, 字, ボタン, 入力欄, 選択, 一覧, 項目, 表 and so on) or an HTML name (div and so on), `.組名` is a CSS class, `内容` is an expression for the text (the value for 入力欄), and after `→` comes the message for a press (for 入力欄 and 選択, a function that makes the message from the new text). `差込 式` puts a list of parts there, and `@名前 式` is an attribute of the part just above (boolean attributes like `disabled` are left out when the value is 「」 or 「偽」). `#` starts a comment. It expands to calls of `要素作成する`, `組付けする`, `属性付けする`, `押下時付けする` and `入力時付けする`, which can also be written by hand.
+4. **Only what changed is drawn again.** On every message `suru-browser.js` calls the update and then the draw function, compares the parts with the previous ones and changes only the DOM that differs (the text being typed in an input and the value of a select stay as they are). Events go back to Suru by their number, counting the parts from the front. A `読上` part is read aloud in Japanese (Web Speech API) when it appears with a new key.
+5. **GC between calls.** In WebAssembly the local variables of functions are outside the memory, where the conservative GC cannot see them. So the GC runs when a call from the page (a message, a tick or a draw) has ended and the only Suru values are in handles and globals. Memory used inside one call is not collected until it ends.
+6. **What does not work.** Threads, networking (sockets), processes, pipes, signals and files cannot be used (networking is a runtime error, and C libraries other than 「c」 and 「m」 are build errors). 「試行する」 works through WebAssembly exceptions, which every browser supports. `suru` cannot draw a page, so check the draw and update functions with examples and tests in `suru --試験` or `kumu 試験` (`頁文字列化する` turns parts into JSON to compare). The Python version (`suru --翻訳`) cannot make a .wasm yet.
+7. **kumu builds it with `対象 とは 「browser」`.** `kumu 新規 名前 --対象 browser` creates `組.suru` with that line, `本体.suru` (a counter app that gives out `app`), `公開/index.html` and `公開/見た目.css`, and `試験/例.suru`, which loads the entry as `「名前/本体」` and tests the update and draw functions. `kumu 作る` puts `名前.wasm`, `suru-browser.js` and the files of `公開/` into `出力/ブラウザ/` (with an `index.html` skeleton when `公開/` has none), so the folder can be put on any web server as it is. `kumu 実行` builds it and shows that folder at `http://localhost:8000/` (`--ポート` changes the port). `kumu 試験` runs the tests on this computer, not in the browser, and C sources and link arguments cannot be used.
 
 ## License
 

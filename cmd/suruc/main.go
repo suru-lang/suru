@@ -12,6 +12,7 @@
 //	suruc --展開 prog.suru     # 準クォートを展開したソースを出す
 //	suruc --文書 lib/          # 公開の名前の API ドキュメントを Markdown で出す(--json・--出力 フォルダ)
 //	suruc --共有ライブラリ prog.suru -o libprog.so  # 他の言語から呼べる共有ライブラリ(#208)
+//	suruc --対象 browser prog.suru  # ブラウザで動く prog.wasm と suru-browser.js と prog.html(wasi-sdk が要る)
 //	suruc --実行 prog.suru 引数…  # キャッシュにバイナリを作って、すぐ動かす(#229)
 //	suruc --点検 [--json] a.suru …  # 点検(lib/点検.suru)で調べる(suru --点検 と同じ。#250)
 //	suruc --手引き             # AI の手引き(docs/AIの手引き.md)を出す(suru --手引き と同じ。#262)
@@ -26,6 +27,7 @@ import (
 	"strings"
 
 	suru "github.com/suru-lang/suru"
+	"github.com/suru-lang/suru/cmd/internal/browser"
 	"github.com/suru-lang/suru/cmd/internal/lintbin"
 	"github.com/suru-lang/suru/cmd/internal/mcu"
 	"github.com/suru-lang/suru/cmd/internal/native"
@@ -36,7 +38,7 @@ import (
 // version はリリースのときに -ldflags "-X main.version=…" で書きかえる
 var version = "0.15.0"
 
-const usage = "使い方: suruc [--ll] [--検査 | --検査なし | --展開] [--共有ライブラリ] [--json] [-O0|-O1|-O2|-O3] [--対象 基板] プログラム.suru [-o 出力]\n" +
+const usage = "使い方: suruc [--ll] [--検査 | --検査なし | --展開] [--共有ライブラリ] [--json] [-O0|-O1|-O2|-O3] [--対象 基板か browser] プログラム.suru [-o 出力]\n" +
 	"       suruc --試験 [-O0|-O1|-O2|-O3] ファイルかフォルダ … [名前 …]\n" +
 	"       suruc --文書 [--json] [--出力 フォルダ] ファイルかフォルダ …\n" +
 	"       suruc --手引き\n" +
@@ -207,6 +209,9 @@ func run(args []string) int {
 		}
 		return 0
 	}
+	if browser.IsTarget(target) {
+		return buildBrowser(source, baseDir, abs, stem, out, opt, check, llOnly, report)
+	}
 	if target != "" {
 		return buildMCU(source, abs, stem, out, target, llOnly)
 	}
@@ -246,6 +251,36 @@ func run(args []string) int {
 			return 1
 		}
 		os.Remove(llPath)
+	}
+	return 0
+}
+
+// buildBrowser はブラウザ向けの .wasm と読み込み役 suru-browser.js と頁の雛形(--ll なら IR)を作る。
+// プログラムは共有ライブラリと同じ形(一番外は定義だけ、頁アプリを「app」として出す)
+func buildBrowser(source, baseDir, abs, stem, out, opt string, check, llOnly bool, report func(*compiler.SuruError) int) int {
+	ir, serr := compiler.CompileLibrary(source, baseDir, abs, check)
+	if serr != nil {
+		return report(serr)
+	}
+	llPath := stem + ".ll"
+	if llOnly && out != "" {
+		llPath = out
+	}
+	if err := os.WriteFile(llPath, []byte(ir), 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if llOnly {
+		return 0
+	}
+	defer os.Remove(llPath)
+	if out == "" {
+		out = stem + ".wasm"
+	}
+	html := strings.TrimSuffix(out, ".wasm") + ".html"
+	if _, err := browser.Build(llPath, out, html, opt); err != nil {
+		fmt.Fprintln(os.Stderr, "エラー: "+err.Error())
+		return 1
 	}
 	return 0
 }
