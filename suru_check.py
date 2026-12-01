@@ -95,6 +95,32 @@ def act(t: Any) -> TCon:
     return TCon("動作", (t,))
 
 
+# 十進数(「十進」の 十進)に算術や大小の演算子を使ったときに案内する関数(Go 版の decimalOpHint と同じ)
+DECIMAL_OP_FUNCS = {
+    "+": "a に b を 十進加算する",
+    "-": "a から b を 十進減算する",
+    "*": "a に b を 十進乗算する",
+    "/": "a を b で 桁数 へ 端数方式 に 十進除算する",
+    "<": "a を b で 十進比較する",
+    ">": "a を b で 十進比較する",
+    "<=": "a を b で 十進比較する",
+    ">=": "a を b で 十進比較する",
+}
+
+
+def is_decimal_type(t: Any) -> bool:
+    t = prune(t)
+    return isinstance(t, TCon) and not t.args and (t.name == "十進" or t.name.endswith("内の十進"))
+
+
+def decimal_op_hint(op: str, a: Any, b: Any) -> str:
+    """十進数に「+」などを使ったときのエラーの文(そうでなければ「」)"""
+    if op not in DECIMAL_OP_FUNCS or not (is_decimal_type(a) or is_decimal_type(b)):
+        return ""
+    return (f"十進数には「{op}」を使えません。「十進」の関数で「{DECIMAL_OP_FUNCS[op]}」のように書きます"
+            "(「1.5」 を 十進にする のように、数は文字列から十進数にします)")
+
+
 def prune(t: Any) -> Any:
     while isinstance(t, TVar) and t.ref is not None:
         t = t.ref
@@ -1266,6 +1292,9 @@ class Checker:
                 raise self.err(
                     f"「{op}」の{'左' if x is a else '右'}が動作({show(x)[0]})です。動作の結果で計算するときは"
                     "「…してから」か「… の 結果 を …」を使ってください", node.line)
+        hint = decimal_op_hint(op, a, b)
+        if hint:
+            raise self.err(hint, node.line)
         if op in (KW_KATSU, KW_MATAHA):
             self.expect(a, BOOL, node.line, f"「{op}」の左")
             self.expect(b, BOOL, node.line, f"「{op}」の右")

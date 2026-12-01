@@ -9,18 +9,23 @@
 # - `JSON無`: null
 # - `真 の JSON真偽`: true / false
 # - `1.5 の JSON数`: a number
+# - `d の JSON十進`: a number kept as a decimal of 「十進」 with all its digits (`JSON十進解析する` reads numbers this way, and 十進 values become this)
 # - `「a」 の JSON文字列`: a string
 # - `xs の JSON配列`: an array (a list of JSON)
 # - `ps の JSON物`: an object (a list of `JSON項目`, in the order written)
 # - `「名前」 と v の JSON項目`: one member of an object (項目名 and 項目値)
 #
 # Derivation: `会員 は 【JSON】 を 導出する` makes `会員 を 会員JSON化する` (to JSON) and `JSON を 会員JSON復元する` (giving `（会員 と 文字列） の 成否`).
-# A record becomes `{"番号": 1, …}`; a type with two or more forms becomes `{"形": "円", "半径": 2}`. Field types can be `数`, `文字列`, `真偽`, `JSON`, `X の リスト` and derived types.
+# A record becomes `{"番号": 1, …}`; a type with two or more forms becomes `{"形": "円", "半径": 2}`. Field types can be `数`, `十進`, `文字列`, `真偽`, `JSON`, `X の リスト` and derived types.
+#
+# `JSON数` holds a `数`, so a number with a fraction is a 小数 (double) and digits beyond about 15 can be lost (99999999999999999.99 becomes 1e17).
+# For money, read with `JSON十進解析する` (every number becomes a `JSON十進` with its digits as written) and write decimals, which become `JSON十進`.
 「標準」 を 読み込んで 使う
 「導出」 を 読み込んで 使う
+「十進」 を 読み込んで 使う
 
 # A JSON value: null, true / false, a number, a string, an array or an object.
-JSON とは JSON無 か 真偽値 の JSON真偽 か 数値 の JSON数 か 文字値 の JSON文字列 か 要素 の JSON配列 か 項目 の JSON物
+JSON とは JSON無 か 真偽値 の JSON真偽 か 数値 の JSON数 か 十進値 の JSON十進 か 文字値 の JSON文字列 か 要素 の JSON配列 か 項目 の JSON物
 # One member of an object (項目名 and 項目値).
 JSON項目 とは 項目名 と 項目値 の 組
 
@@ -31,6 +36,7 @@ JSON を JSON文字列にする は 文字列
 JSON無 を JSON文字列にする とは 「null」
 （b の JSON真偽） を JSON文字列にする とは もし b ならば 「true」 そうでなければ 「false」
 （n の JSON数） を JSON文字列にする とは n を 文字列化する
+（d の JSON十進） を JSON文字列にする とは d を 十進文字列にする
 （s の JSON文字列） を JSON文字列にする とは s を 文字列逃避する
 （xs の JSON配列） を JSON文字列にする とは 「[」 + （xs の それぞれ を JSON文字列にして 「,」 で 結合する） + 「]」
 （ps の JSON物） を JSON文字列にする とは 「{」 + （ps の それぞれ を 項目文字列にして 「,」 で 結合する） + 「}」
@@ -81,14 +87,22 @@ n を 十六進字にする とは 「0123456789abcdef」 から n + 1 を 番�
 
 # --- 読む ---
 
-# Parses a JSON string into `値 の 成功` or `理由 の 失敗`.
+# Parses a JSON string into `値 の 成功` or `理由 の 失敗`. Numbers become `JSON数` (a `数`: an integer, or a 小数 when it has a fraction or an exponent).
 文字列 を JSON解析する は （JSON と 文字列） の 成否
-s を JSON解析する とは
+s を JSON解析する とは s を 偽 で 読方式解析する
+
+# Parses a JSON string like `JSON解析する`, but every number becomes a `JSON十進` with the digits as written (1234.50 keeps its 0), for money and accounts.
+# A number with more than 18 digits is a 失敗, as in `十進読取する`, instead of a number with digits lost.
+文字列 を JSON十進解析する は （JSON と 文字列） の 成否
+s を JSON十進解析する とは s を 真 で 読方式解析する
+
+文字列 を 真偽 で 読方式解析する は （JSON と 文字列） の 成否
+s を 十進読み で 読方式解析する とは
   もし 終 の 読誤 != 「」 ならば （「JSON を読めません(」 + 終 の 読誤 + 「)」） の 失敗
   そうでなければ もし 終 の 読枠 != 空 ならば 「JSON を読めません(閉じていない『[』か『{』があります)」 の 失敗
   そうでなければ もし 終 の 読完成 が 空 ならば 「JSON を読めません(値がありません)」 の 失敗
   そうでなければ 終 の 読完成 の 先頭 の 成功
-ただし 終 とは （s を 字句分割する） を （読枠 は 空 で 読完成 は 空 で 読誤 は 「」 の JSON読状） から 字句読込すること で 畳み込みする
+ただし 終 とは （s を 字句分割する） を （読枠 は 空 で 読完成 は 空 で 読誤 は 「」 で 読十進 は 十進読み の JSON読状） から 字句読込すること で 畳み込みする
 
 # An action that parses a JSON string and gives the value. If it cannot be parsed, it is a runtime error (you can catch it with `試行する`).
 文字列 を JSON読取する は JSON の 動作
@@ -245,7 +259,7 @@ st を 高送出する とは もし st の 解除高 > 0 ならば 解除高 �
 # An array or object being read (used inside this library).
 JSON枠 とは 配列要素 と 配列段 の JSON配列枠 か 物項目 と 物鍵 と 物段 の JSON物枠
 # State while reading tokens (used inside this library).
-JSON読状 とは 読枠 と 読完成 と 読誤 の 組
+JSON読状 とは 読枠 と 読完成 と 読誤 と 読十進 の 組
 
 JSON読状 を JSON字句 で 字句読込する は JSON読状
 st を t で 字句読込する とは もし st の 読誤 != 「」 ならば st そうでなければ st を t で 字句適用する
@@ -254,9 +268,10 @@ JSON読状 を JSON字句 で 字句適用する は JSON読状
 st を （m の JSON誤字句） で 字句適用する とは st を m で 読誤する
 st を （s の JSON文字字句） で 字句適用する とは st を s で 文字配置する
 st を （w の JSON語字句） で 字句適用する とは
-  もし （w を 語解釈する） が
+  もし 語結果 が
     v の 成功 ならば st を v で 値配置する
     m の 失敗 ならば st を m で 読誤する
+ただし 語結果 とは w を st の 読十進 で 語解釈する
 st を （k の JSON記号字句） で 字句適用する とは st を k で 記号適用する
 
 JSON読状 を 文字列 で 読誤する は JSON読状
@@ -326,13 +341,16 @@ st を k で 閉区切適用する とは
 ただし 上 とは st の 読枠 の 先頭
 ただし 他 とは st の 読枠 から 1 を 先頭削除する
 
-文字列 を 語解釈する は （JSON と 文字列） の 成否
-「true」 を 語解釈する とは （真 の JSON真偽） の 成功
-「false」 を 語解釈する とは （偽 の JSON真偽） の 成功
-「null」 を 語解釈する とは JSON無 の 成功
-w を 語解釈する とは
-  もし w が 数の形である ならば （w を 数値にして JSON数にする） の 成功
-  そうでなければ （「『」 + w + 「』は JSON の値ではありません」） の 失敗
+文字列 を 真偽 で 語解釈する は （JSON と 文字列） の 成否
+「true」 を 十進読み で 語解釈する とは （真 の JSON真偽） の 成功
+「false」 を 十進読み で 語解釈する とは （偽 の JSON真偽） の 成功
+「null」 を 十進読み で 語解釈する とは JSON無 の 成功
+w を 十進読み で 語解釈する とは
+  もし （w が 数の形である） = 偽 ならば （「『」 + w + 「』は JSON の値ではありません」） の 失敗
+  そうでなければ もし 十進読み = 偽 ならば （w を 数値にして JSON数にする） の 成功
+  そうでなければ もし （w を 十進読取する） が
+    d の 成功 ならば （d の JSON十進） の 成功
+    m の 失敗 ならば m の 失敗
 
 数 を JSON数にする は JSON
 n を JSON数にする とは n の JSON数
@@ -380,6 +398,10 @@ JSON化可能 という 性質 とは
 
 数 は JSON化可能
   x を JSON値にする とは x の JSON数
+
+# A decimal of 「十進」 becomes a JSON number with all its digits (1234.50 is written 1234.50).
+十進 は JSON化可能
+  x を JSON値にする とは x の JSON十進
 
 文字列 は JSON化可能
   x を JSON値にする とは x の JSON文字列
@@ -493,7 +515,23 @@ v と 続 を 物値文にする とは もし 続 = 「」 ならば v そう�
 # `v を 名 で JSON数復元する` is `数 の 成功` for a JSON数, otherwise a 失敗 saying 「名が数ではありません」. Used by a derived `会員JSON復元する`.
 JSON を 文字列 で JSON数復元する は （数 と 文字列） の 成否
 （n の JSON数） を 名 で JSON数復元する とは n の 成功
+（d の JSON十進） を 名 で JSON数復元する とは （d を 十進小数にする） の 成功
 v を 名 で JSON数復元する とは （名 + 「が数ではありません」） の 失敗
+
+# `v を 名 で JSON十進復元する` is `十進 の 成功` for a JSON十進 (exact), a JSON数 (its shortest digits, as `十進化する`) or a JSON文字列 such as "1234.50" (read with `十進読取する`).
+# Anything else, or a string that is not a decimal, is a 失敗 naming 名. Used by a derived `会員JSON復元する` for 十進 fields.
+# A JSON数 is the number after `JSON解析する` made it a 数, so digits it lost there are not back: read with `JSON十進解析する` when they matter.
+JSON を 文字列 で JSON十進復元する は （十進 と 文字列） の 成否
+（d の JSON十進） を 名 で JSON十進復元する とは d の 成功
+（n の JSON数） を 名 で JSON十進復元する とは （n を 文字列化する） を 名 で 十進文字復元する
+（t の JSON文字列） を 名 で JSON十進復元する とは t を 名 で 十進文字復元する
+v を 名 で JSON十進復元する とは （名 + 「が十進数ではありません」） の 失敗
+
+文字列 を 文字列 で 十進文字復元する は （十進 と 文字列） の 成否
+t を 名 で 十進文字復元する とは
+  もし （t を 十進読取する） が
+    d の 成功 ならば d の 成功
+    m の 失敗 ならば （名 + 「が十進数ではありません(」 + m + 「)」） の 失敗
 
 # A 成功 with the string for a JSON文字列, otherwise a 失敗 saying 「名が文字列ではありません」.
 JSON を 文字列 で JSON文字列復元する は （文字列 と 文字列） の 成否
@@ -535,7 +573,7 @@ a を 他 に 成否続連結する とは
 d を JSON導出する とは
   誤群 とは （（d の 形群 を （c を 受け取って c の 欄群 を 返すこと） で 写像する） を 連結する） から （f を 受け取って （f の 欄型 が 導対応型である） = 偽 を 返すこと） で 選別する
   誤欄 とは 誤群 の 先頭
-  誤文 とは （誤欄 の 欄名 を 導鉤囲する） + 「の型」 + （誤欄 の 欄型 を 型式文にして 導鉤囲する） + 「は【JSON】で導出できません(数・文字列・真偽・JSON・X の リスト と、導出した型が使えます)」
+  誤文 とは （誤欄 の 欄名 を 導鉤囲する） + 「の型」 + （誤欄 の 欄型 を 型式文にして 導鉤囲する） + 「は【JSON】で導出できません(数・十進・文字列・真偽・JSON・X の リスト と、導出した型が使えます)」
   もし d の 型引数 != 空 ならば 「型の引数(甲・乙 …)のある型は、まだ【JSON】で導出できません」 の 失敗
   そうでなければ もし 誤群 != 空 ならば 誤文 の 失敗
   そうでなければ （（d を 導化定義にする） + 改行 + 改行 + （d を 導復元定義にする）） の 成功
@@ -580,6 +618,7 @@ f を 導欄項にする とは 「（」 + （f の 欄名 を 導鉤囲する�
 e を （名 と 引数 の 名型） で k に 導値化式にする とは
   v とは 「導値」 + （k を 文字列化する）
   もし 名 = 「数」 ならば 「（」 + e + 「 の JSON数）」
+  そうでなければ もし 名 が 十進型名である ならば 「（」 + e + 「 の JSON十進）」
   そうでなければ もし 名 = 「文字列」 ならば 「（」 + e + 「 の JSON文字列）」
   そうでなければ もし 名 = 「真偽」 ならば 「（」 + e + 「 の JSON真偽）」
   そうでなければ もし 名 = 「JSON」 ならば e
@@ -625,6 +664,10 @@ f を 導欄復元式にする とは
   式 とは 取 を f の 欄型 で （f の 欄名 を 導鉤囲する） に 1 より 導復元式にする
   もし f の 欄型 が JSON型である ならば 取 そうでなければ （式 を 導後削除する） + 「した 中身」
 
+# Whether the type name is the decimal of 「十進」 (written 十進, or 十進内の十進 when it was loaded without 使う).
+文字列 が 十進型名である は 真偽
+名 が 十進型名である とは 名 = 「十進」 または 名 = 「十進内の十進」
+
 型式 が JSON型である は 真偽
 （名 と 引数 の 名型） が JSON型である とは 名 = 「JSON」
 t が JSON型である とは 偽
@@ -638,6 +681,7 @@ s を 導後削除する とは （（s を 文字分解する） から （s �
 e を （名 と 引数 の 名型） で 項 に k より 導復元式にする とは
   v とは 「導値」 + （k を 文字列化する）
   もし 名 = 「数」 ならば e + 「 を 」 + 項 + 「 で JSON内のJSON数復元する」
+  そうでなければ もし 名 が 十進型名である ならば e + 「 を 」 + 項 + 「 で JSON内のJSON十進復元する」
   そうでなければ もし 名 = 「文字列」 ならば e + 「 を 」 + 項 + 「 で JSON内のJSON文字列復元する」
   そうでなければ もし 名 = 「真偽」 ならば e + 「 を 」 + 項 + 「 で JSON内のJSON真偽復元する」
   そうでなければ もし 名 = 「JSON」 ならば 「（」 + e + 「 の 成功）」
@@ -655,5 +699,5 @@ e を t で 項 に k より 導復元式にする とは e
   記号適用する と 枠積上する と 値位置誤りする と 記号誤りする と 閉区切適用する と 語解釈する と JSON数にする と 数の形である と 数遷移する と
   数字字である と 指数字である と 全部復元する と 成否連結する と 成否続連結する と 導鉤囲する と 導対応型である と 導列にする と 導化定義にする と
   導化行にする と 導欄項にする と 導値化式にする と 導復元定義にする と 導形分岐にする と 導形復元定義にする と 導復元本体にする と 導欄復元式にする と
-  JSON型である と 導後削除する と 導復元式にする と 物行にする と 頭空白数にする と 物行有りである と 項分けする と
+  JSON型である と 十進型名である と 読方式解析する と 十進文字復元する と 導後削除する と 導復元式にする と 物行にする と 頭空白数にする と 物行有りである と 項分けする と
   深行取得する と 項名値にする と 物誤群にする と 一項誤群にする と 物式にする と 項式にする と 物値文にする と 鉤項行である は 非公開とする
