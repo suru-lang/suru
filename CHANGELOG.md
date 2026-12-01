@@ -4,6 +4,18 @@
 
 Changes to Suru itself (`suru`, `suruc`, `suru-ls`, `kumu` and the bundled `lib/`). Versions before 0.7.0 are listed on [GitHub Releases](https://github.com/suru-lang/suru/releases). The VS Code extension has its own version.
 
+## 0.16.0
+
+### New
+
+1. **Pages in the browser with WebAssembly.** `suruc --対象 browser` builds a program into a `.wasm` with [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) and writes the loader `suru-browser.js` and a page. The page is written in the style of Elm with 「ブラウザ」: `初期 から 更新 へ 描画 より 頁アプリ作成する`, given out under the C name `app`. Only the parts that changed are drawn again, and `時計付けする`, `開始時付けする` and `読上部品にする` bring in ticks, a random seed and speech as messages (README "Running in the browser", "For the browser (WebAssembly)", #284).
+2. **【画面】 lays out the screen one part per line.** `札.組名 内容 → 知らせ`, with children indented, `差込 式` for lists of parts and `@名前 式` for attributes. `頁文字列化する` turns parts into JSON for tests (#284).
+3. **kumu builds for the browser.** `対象 とは 「browser」` in 組.suru makes `kumu 作る` put the `.wasm`, `suru-browser.js` and the files of `公開/` into `出力/ブラウザ/`, and `kumu 実行` shows them at `http://localhost:8000/` (`--ポート`). `kumu 新規 名前 --対象 browser` creates a counter app with a page and tests (#284).
+4. **Example: soroban practice.** `examples/ブラウザ/そろばん.suru` is an abacus with clickable beads that scores mental addition and reads numbers aloud for read-aloud addition (#284).
+5. **otel v0.1.0 in the official libraries.** [suru-lang/otel](https://github.com/suru-lang/otel) adds OpenTelemetry tracing: spans, W3C traceparent, OTLP/HTTP (JSON) export, and spans for the http server and client and for 屋台 routes (#285).
+
+The VS Code extension is 0.16.0 (no changes of its own; it goes with Suru 0.16.0).
+
 ## 0.15.0
 
 ### New
