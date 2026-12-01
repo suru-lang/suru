@@ -22,7 +22,7 @@
 # For money, read with `JSON十進解析する` (every number becomes a `JSON十進` with its digits as written) and write decimals, which become `JSON十進`.
 「標準」 を 読み込んで 使う
 「導出」 を 読み込んで 使う
-「十進」 を 読み込む
+「十進」 を 読み込んで 使う
 
 # A JSON value: null, true / false, a number, a string, an array or an object.
 JSON とは JSON無 か 真偽値 の JSON真偽 か 数値 の JSON数 か 十進値 の JSON十進 か 文字値 の JSON文字列 か 要素 の JSON配列 か 項目 の JSON物
@@ -36,7 +36,7 @@ JSON を JSON文字列にする は 文字列
 JSON無 を JSON文字列にする とは 「null」
 （b の JSON真偽） を JSON文字列にする とは もし b ならば 「true」 そうでなければ 「false」
 （n の JSON数） を JSON文字列にする とは n を 文字列化する
-（d の JSON十進） を JSON文字列にする とは d を 十進内の十進文字列にする
+（d の JSON十進） を JSON文字列にする とは d を 十進文字列にする
 （s の JSON文字列） を JSON文字列にする とは s を 文字列逃避する
 （xs の JSON配列） を JSON文字列にする とは 「[」 + （xs の それぞれ を JSON文字列にして 「,」 で 結合する） + 「]」
 （ps の JSON物） を JSON文字列にする とは 「{」 + （ps の それぞれ を 項目文字列にして 「,」 で 結合する） + 「}」
@@ -348,7 +348,7 @@ st を k で 閉区切適用する とは
 w を 十進読み で 語解釈する とは
   もし （w が 数の形である） = 偽 ならば （「『」 + w + 「』は JSON の値ではありません」） の 失敗
   そうでなければ もし 十進読み = 偽 ならば （w を 数値にして JSON数にする） の 成功
-  そうでなければ もし （w を 十進内の十進読取する） が
+  そうでなければ もし （w を 十進読取する） が
     d の 成功 ならば （d の JSON十進） の 成功
     m の 失敗 ならば m の 失敗
 
@@ -400,7 +400,7 @@ JSON化可能 という 性質 とは
   x を JSON値にする とは x の JSON数
 
 # A decimal of 「十進」 becomes a JSON number with all its digits (1234.50 is written 1234.50).
-十進内の十進 は JSON化可能
+十進 は JSON化可能
   x を JSON値にする とは x の JSON十進
 
 文字列 は JSON化可能
@@ -515,21 +515,21 @@ v と 続 を 物値文にする とは もし 続 = 「」 ならば v そう�
 # `v を 名 で JSON数復元する` is `数 の 成功` for a JSON数, otherwise a 失敗 saying 「名が数ではありません」. Used by a derived `会員JSON復元する`.
 JSON を 文字列 で JSON数復元する は （数 と 文字列） の 成否
 （n の JSON数） を 名 で JSON数復元する とは n の 成功
-（d の JSON十進） を 名 で JSON数復元する とは （d を 十進内の十進小数にする） の 成功
+（d の JSON十進） を 名 で JSON数復元する とは （d を 十進小数にする） の 成功
 v を 名 で JSON数復元する とは （名 + 「が数ではありません」） の 失敗
 
 # `v を 名 で JSON十進復元する` is `十進 の 成功` for a JSON十進 (exact), a JSON数 (its shortest digits, as `十進化する`) or a JSON文字列 such as "1234.50" (read with `十進読取する`).
 # Anything else, or a string that is not a decimal, is a 失敗 naming 名. Used by a derived `会員JSON復元する` for 十進 fields.
 # A JSON数 is the number after `JSON解析する` made it a 数, so digits it lost there are not back: read with `JSON十進解析する` when they matter.
-JSON を 文字列 で JSON十進復元する は （十進内の十進 と 文字列） の 成否
+JSON を 文字列 で JSON十進復元する は （十進 と 文字列） の 成否
 （d の JSON十進） を 名 で JSON十進復元する とは d の 成功
 （n の JSON数） を 名 で JSON十進復元する とは （n を 文字列化する） を 名 で 十進文字復元する
 （t の JSON文字列） を 名 で JSON十進復元する とは t を 名 で 十進文字復元する
 v を 名 で JSON十進復元する とは （名 + 「が十進数ではありません」） の 失敗
 
-文字列 を 文字列 で 十進文字復元する は （十進内の十進 と 文字列） の 成否
+文字列 を 文字列 で 十進文字復元する は （十進 と 文字列） の 成否
 t を 名 で 十進文字復元する とは
-  もし （t を 十進内の十進読取する） が
+  もし （t を 十進読取する） が
     d の 成功 ならば d の 成功
     m の 失敗 ならば （名 + 「が十進数ではありません(」 + m + 「)」） の 失敗
 
