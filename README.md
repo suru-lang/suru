@@ -1909,7 +1909,7 @@ a に b を 十進加算して 表示する                                # 0.3
 ```
 
 1. **`「仮名」 を 読み込む` converts half-width and full-width katakana, and hiragana and katakana.** Half-width katakana is common in old bank and card data. `全角カナ変換する` joins `ﾞ` and `ﾟ` to the kana before them (`ｶﾞ` becomes `ガ`), and `半角カナ変換する` splits them again. `片仮名変換する` and `平仮名変換する` convert between hiragana and katakana. Other characters stay as they are. It is written in Suru in `lib/仮名.suru`.
-2. **Account names for transfers.** `s を 振込名義にする` makes the form of account names in Zengin data (half-width katakana, capital letters and digits; small kana become large, `ｯ` becomes `ﾂ`, and the long vowel mark `ー` becomes `-`). `s が 振込名義である` tells whether s has only the characters allowed there (digits, capital letters, `ｦ` and `ｱ` to `ﾝ`, `ﾞ`, `ﾟ`, the space and `( ) . - / ｢ ｣ , \`). Shorten company words yourself (like `株式会社` to `ｶ)`).
+2. **Account names for transfers.** `s を 振込名義にする` makes the form of account names in Zengin data (half-width katakana, capital letters and digits; small kana become large, `ｯ` becomes `ﾂ`, and the long vowel mark `ー` becomes `-`). `s が 振込名義である` tells whether s has only the characters allowed there (digits, capital letters, `ｦ` and `ｱ` to `ﾝ`, `ﾞ`, `ﾟ`, the space and `( ) . - / ｢ ｣ , \`). `s を 略語付振込名義にする` also shortens company words such as `株式会社`, `有限会社`, `医療法人` and `カブシキガイシャ`: `ｶ)ｻﾝﾌﾟﾙ` when the word is at the start, `ｻﾝﾌﾟﾙ(ｶ` at the end, and `(ｶ)` in the middle. Kanji names cannot be read as kana, so give the reading in kana.
 
 ### Check digits (「検査数字」)
 
@@ -1923,6 +1923,21 @@ a に b を 十進加算して 表示する                                # 0.3
 
 1. **`「検査数字」 を 読み込む` computes and checks the check digits of numbers.** Give numbers as strings of half-width digits, so that leading zeros stay. The `…検査数字計算する` functions give the check digit as a `成功`, or a `失敗` with the reason when the number of digits is wrong. The `…である` functions tell whether the form and the check digit are right. It is written in Suru in `lib/検査数字.suru`.
 2. **The numbers.** The Individual Number (My Number, 12 digits): `個人番号検査数字計算する` (from the first 11 digits) and `個人番号である`. The Corporate Number (13 digits, the check digit first): `法人番号検査数字計算する` (from the last 12 digits) and `法人番号である`. Card numbers (Luhn): `Luhn検査数字計算する` and `Luhn番号である`. JAN codes (13 and 8 digits): `JAN検査数字計算する` and `JANコードである`.
+
+### Audit logs (「監査」)
+
+```
+「監査」 を 読み込んで 使う
+
+試す とは 以下の手順です
+  （「入金 1000円」 を 「監査.log」 へ 監査記録した 結果） を 表示する
+  （「監査.log」 を 監査ファイル検証した 結果） を 表示する     # （値 は 1 の 成功）
+  以上です
+試す
+```
+
+1. **`「監査」 を 読み込む` writes append-only logs where changes can be found.** `本文 を 道 へ 監査記録する` appends one line to the file, with the number, the time, the hash of the record before, the text and the line's own hash (SHA-256), separated by tabs, and gives the new record. The hash of a line is the SHA-256 of the part before its last tab, so changing any line breaks its hash or the 前 of the next line. Tabs, line breaks and `\` in the text are written as `\t`, `\n` and `\\` so that a record stays on one line. It is written in Suru in `lib/監査.suru`.
+2. **Checking.** `道 を 監査ファイル検証する` gives the number of records, or a `失敗` that names the first wrong record. `監査記録する` checks only the last record before appending (`監査ファイル検証する` checks the whole file). Someone who rewrites the whole file can also recompute the hashes, so keep the last hash from `監査末尾ハッシュ取得する` somewhere else too (a database or a daily report). Without a file, use `記録々 に 本文 を 時刻 で 監査追加する` and `記録々 を 監査検証する`.
 
 ### Decimals with JSON, databases and other uses
 

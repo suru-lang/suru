@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 sugarsweetrobotics(lib/LICENSE)
+# The audit log library of Suru: an append-only log where each record carries the SHA-256 of the record before it, so that a changed or removed line is found.
+# Write `「監査」 を 読み込む` in your file and use the names with the `監査内の` prefix, like `監査内の監査記録する`.
+#
+# A log file has one record per line: the number, the time, the hash of the record before, the text and the record's own hash, separated by tabs.
+# The hash of a record is the SHA-256 of the line before its last tab, so changing any record breaks its hash and the 前 of the next one.
+# Someone who can rewrite the whole file can also recompute every hash; keep the last hash (`監査末尾ハッシュ取得する`) somewhere else too, like a database or a daily report.
+「標準」 を 読み込んで 使う
+「ハッシュ」 を 読み込んで 使う
+「ファイル」 を 読み込んで 使う
+「時間」 を 読み込んで 使う
+
+# One record of an audit log. `前` is the hash of the record before (`起点ハッシュ` for the first one).
+監査記録 とは 番号 は 数 で 時刻 は 文字列 で 前 は 文字列 で 本文 は 文字列 で ハッシュ は 文字列 の 組
+
+# The 前 of the first record: 64 zeros.
+起点ハッシュ は 文字列
+起点ハッシュ とは 「0」 を 64 で 反復する
+
+# --- 行の形 ---
+
+# The text with `\`, tabs and line breaks written as `\\`, `\t` and `\n`, so that a record stays on one line.
+文字列 を 本文退避する は 文字列
+s を 本文退避する とは （s を 「\」 から 「\\」 へ 置換して （9 を 文字にする） から 「\t」 へ 置換して （10 を 文字にする） から 「\n」 へ 置換する）
+
+# The reverse of `本文退避する`.
+文字列 を 本文復元する は 文字列
+s を 本文復元する とは （s を 文字分解する） を 偽 で 退避戻しする
+
+文字列 の リスト を 真偽 で 退避戻しする は 文字列
+空 を 後 で 退避戻しする とは もし 後 ならば 「\」 そうでなければ 「」
+先頭 は c で 残り は 他 を 後 で 退避戻しする とは
+  もし 後 = 偽 ならば （もし c = 「\」 ならば 「」 そうでなければ c） + （他 を （c = 「\」） で 退避戻しする）
+  そうでなければ 字 + （他 を 偽 で 退避戻しする）
+ただし 字 とは もし c = 「t」 ならば 9 を 文字にする そうでなければ もし c = 「n」 ならば 10 を 文字にする そうでなければ c
+
+# The part of a record's line that its hash covers.
+数 を 文字列 で 文字列 から 文字列 に 監査本体にする は 文字列
+番号 を 時刻 で 前 から 本文 に 監査本体にする とは
+  （（番号 を 文字列化する） と 時刻 と 前 と （本文 を 本文退避する）） を （9 を 文字にする） で 結合する
+
+# The SHA-256 (64 hexadecimal digits) of a string.
+文字列 を 文字列ハッシュにする は 文字列
+s を 文字列ハッシュにする とは s を バイト列にして SHA256にして 十六進表記にする
+
+# --- 記録を作る・調べる ---
+
+# The record that comes after the records so far (the list may be empty), with the text and the time.
+監査記録 の リスト に 文字列 を 文字列 で 監査追加する は 監査記録 の リスト
+記録々 に 本文 を 時刻 で 監査追加する とは 記録々 + （新 だけ）
+ただし 番号 とは （記録々 の 長さ） + 1
+ただし 前 とは もし 記録々 = 空 ならば 起点ハッシュ そうでなければ （記録々 の 最後） の ハッシュ
+ただし 新 とは 番号 は 番号 で 時刻 は 時刻 で 前 は 前 で 本文 は 本文 で ハッシュ は （（番号 を 時刻 で 前 から 本文 に 監査本体にする） を 文字列ハッシュにする） の 監査記録
+
+例えば （（（空 に 「入金 1000円」 を 「2026-12-01T09:00:00+09:00」 で 監査追加する） の 先頭） の 前） は 起点ハッシュ です
+
+# The line of a record in a log file (without the line break).
+監査記録 を 監査行にする は 文字列
+r を 監査行にする とは 本体 + （9 を 文字にする） + （r の ハッシュ）
+ただし 本体 とは （r の 番号） を （r の 時刻） で （r の 前） から （r の 本文） に 監査本体にする
+
+# Reads a line of a log file as a record (the hash is not checked here; see `監査検証する`).
+文字列 を 監査行読取する は （監査記録 と 文字列） の 成否
+s を 監査行読取する とは
+  もし （欄 の 長さ） = 5 かつ （欄 の 先頭） != 「」 ならば
+    （番号 は （欄 の 先頭 を 数値にする） で 時刻 は （欄 から 2 を 番目取得する） で 前 は （欄 から 3 を 番目取得する）
+      で 本文 は （欄 から 4 を 番目取得して 本文復元する） で ハッシュ は （欄 の 最後） の 監査記録） の 成功
+  そうでなければ （「監査の行として読めません: 」 + s） の 失敗
+ただし 欄 とは s を （9 を 文字にする） で 分割する
+
+# Checks the records in order: numbers from 1, each 前 is the hash of the record before, and each hash is right.
+# The result is the number of records, or a 失敗 that names the first wrong record.
+監査記録 の リスト を 監査検証する は （数 と 文字列） の 成否
+記録々 を 監査検証する とは 記録々 を 1 で 起点ハッシュ から 連鎖検証する
+例えば （（（空 に 「入金」 を 「t1」 で 監査追加する） に 「出金」 を 「t2」 で 監査追加する） を 監査検証する） は （2 の 成功） です
+
+監査記録 の リスト を 数 で 文字列 から 連鎖検証する は （数 と 文字列） の 成否
+空 を i で 前 から 連鎖検証する とは （i - 1） の 成功
+先頭 は r で 残り は 他 を i で 前 から 連鎖検証する とは
+  もし （r の 番号） != i ならば （（i を 文字列化する） + 「番目の記録の番号が違います」） の 失敗
+  そうでなければ もし （r の 前） != 前 ならば （（i を 文字列化する） + 「番目の記録の前のハッシュが合いません(前の記録が変えられたか、消されました)」） の 失敗
+  そうでなければ もし （r の ハッシュ） != 正 ならば （（i を 文字列化する） + 「番目の記録のハッシュが合いません(この記録が変えられました)」） の 失敗
+  そうでなければ 他 を （i + 1） で （r の ハッシュ） から 連鎖検証する
+ただし 正 とは 本体 を 文字列ハッシュにする
+ただし 本体 とは （r の 番号） を （r の 時刻） で （r の 前） から （r の 本文） に 監査本体にする
+
+# --- ファイル ---
+
+# An action that reads the records of a log file (none when the file does not exist).
+文字列 を 監査読込する は （監査記録 の リスト と 文字列） の 成否 の 動作
+道 を 監査読込する とは 以下の手順です
+  有 とは 道 を 存在確認した 結果
+  もし 有 ならば 以下の手順です
+    行々 とは 道 を 行分割読込した 結果
+    （（行々 から （l を 受け取って l != 「」 を 返すこと） で 選別する） を 監査行読取すること で 写像する） を 成否まとめして 結果にする
+    以上です
+  そうでなければ 空 の 成功 を 結果にする
+  以上です
+
+# The results in order, or the first 失敗.
+（監査記録 と 文字列） の 成否 の リスト を 成否まとめする は （監査記録 の リスト と 文字列） の 成否
+空 を 成否まとめする とは 空 の 成功
+先頭 は r で 残り は 他 を 成否まとめする とは
+  もし r が
+    x の 成功 ならば
+      もし （他 を 成否まとめする） が
+        xs の 成功 ならば （x を xs に 挿入する） の 成功
+        e の 失敗 ならば e の 失敗
+    e の 失敗 ならば e の 失敗
+
+# An action that appends a record with the text and the current time to the log file, and gives the new record.
+# It checks the last record already in the file (its number and hash) and does not append after a broken one; it does not check the whole file each time (use `監査ファイル検証する` for that).
+文字列 を 文字列 へ 監査記録する は （監査記録 と 文字列） の 成否 の 動作
+本文 を 道 へ 監査記録する とは 以下の手順です
+  読 とは 道 を 監査読込した 結果
+  今 とは 現在日時取得した 結果
+  もし 読 が
+    記録々 の 成功 ならば 以下の手順です
+      もし （記録々 を 末尾確認する） が
+        n の 成功 ならば 以下の手順です
+          新 とは （記録々 に 本文 を （今 を 国際書式にする） で 監査追加する） の 最後
+          （新 を 監査行にする） + （10 を 文字にする） を 道 へ 追記する
+          新 の 成功 を 結果にする
+          以上です
+        e の 失敗 ならば e の 失敗 を 結果にする
+      以上です
+    e の 失敗 ならば e の 失敗 を 結果にする
+  以上です
+
+# Checks only the last record: its number is the number of records and its hash is right.
+監査記録 の リスト を 末尾確認する は （数 と 文字列） の 成否
+記録々 を 末尾確認する とは
+  もし 記録々 = 空 ならば 0 の 成功
+  そうでなければ もし （r の 番号） != （記録々 の 長さ） ならば （（n を 文字列化する） + 「番目の記録の番号が違います」） の 失敗
+  そうでなければ もし （r の ハッシュ） != 正 ならば （（n を 文字列化する） + 「番目の記録のハッシュが合いません(この記録が変えられました)」） の 失敗
+  そうでなければ n の 成功
+ただし r とは 記録々 の 最後
+ただし n とは 記録々 の 長さ
+ただし 正 とは 本体 を 文字列ハッシュにする
+ただし 本体 とは （r の 番号） を （r の 時刻） で （r の 前） から （r の 本文） に 監査本体にする
+
+# An action that checks a log file; the result is the number of records or a 失敗 that names the first wrong one.
+文字列 を 監査ファイル検証する は （数 と 文字列） の 成否 の 動作
+道 を 監査ファイル検証する とは 以下の手順です
+  読 とは 道 を 監査読込した 結果
+  もし 読 が
+    記録々 の 成功 ならば 記録々 を 監査検証して 結果にする
+    e の 失敗 ならば e の 失敗 を 結果にする
+  以上です
+
+# An action that gets the hash of the last record of a log file (`起点ハッシュ` when it has none).
+文字列 を 監査末尾ハッシュ取得する は （文字列 と 文字列） の 成否 の 動作
+道 を 監査末尾ハッシュ取得する とは 以下の手順です
+  読 とは 道 を 監査読込した 結果
+  もし 読 が
+    記録々 の 成功 ならば （もし 記録々 = 空 ならば 起点ハッシュ そうでなければ （記録々 の 最後） の ハッシュ） の 成功 を 結果にする
+    e の 失敗 ならば e の 失敗 を 結果にする
+  以上です
+
+本文退避する と 本文復元する と 退避戻しする と 監査本体にする と 文字列ハッシュにする と 連鎖検証する と 末尾確認する と 成否まとめする は 非公開とする
