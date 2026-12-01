@@ -213,3 +213,53 @@ func TestDeriverUsesDependencyOfDependency(t *testing.T) {
 		t.Fatalf("実行: rc=%d %q %s", rc, out, errb)
 	}
 }
+
+// Git for Windows の既定(core.autocrlf=true)でも、依存はリポジトリのままの改行(LF)で取ってくる
+func TestCloneTagKeepsLF(t *testing.T) {
+	w := t.TempDir()
+	src := filepath.Join(w, "改行")
+	gitRepo(t, src, "v1.0.0", map[string]string{"改行.suru": "1 を 表示する\n2 を 表示する\n"})
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "core.autocrlf")
+	t.Setenv("GIT_CONFIG_VALUE_0", "true")
+	dir := filepath.Join(w, "取った")
+	if err := cloneTag(Dep{"file://" + src, "1.0.0"}, dir, "依存"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "改行.suru"))
+	if string(b) != "1 を 表示する\n2 を 表示する\n" {
+		t.Fatalf("改行が変わった: %q", b)
+	}
+}
+
+// シンボリックリンクを作れない所(Windows のふつうの設定)でも、中身のハッシュがほかの OS と同じになる
+func TestCloneTagDropsFakeSymlinks(t *testing.T) {
+	w := t.TempDir()
+	src := filepath.Join(w, "リンク")
+	os.MkdirAll(src, 0o755)
+	if err := os.Symlink("本体.suru", filepath.Join(src, "別名.suru")); err != nil {
+		t.Skip("シンボリックリンクを作れない")
+	}
+	gitRepo(t, src, "v1.0.0", map[string]string{"本体.suru": "1 を 表示する\n"})
+	real := filepath.Join(w, "ふつう")
+	if err := cloneTag(Dep{"file://" + src, "1.0.0"}, real, "依存"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "core.symlinks")
+	t.Setenv("GIT_CONFIG_VALUE_0", "false")
+	fake := filepath.Join(w, "リンクなし")
+	if err := cloneTag(Dep{"file://" + src, "1.0.0"}, fake, "依存"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(fake, "別名.suru")); err == nil {
+		t.Error("リンクの代わりのふつうのファイルが残っている")
+	}
+	os.RemoveAll(filepath.Join(real, ".git"))
+	os.RemoveAll(filepath.Join(fake, ".git"))
+	a, _ := hashDir(real)
+	b, _ := hashDir(fake)
+	if a != b {
+		t.Errorf("ハッシュが違う: %s と %s", a, b)
+	}
+}

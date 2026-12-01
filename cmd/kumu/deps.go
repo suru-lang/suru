@@ -221,12 +221,14 @@ func (r *resolver) fetch(d Dep) (string, error) {
 }
 
 // cloneTag は d の版のタグ(v1.2.0 か 1.2.0)を dir に浅く clone する。what はエラーの文に使う(「依存」など)
+// 改行はリポジトリのまま取り出す(Git for Windows の既定の core.autocrlf=true で CRLF にすると、
+// 中身が 組.lock の hash とずれ、ほかの OS と違う中身になるため)
 func cloneTag(d Dep, dir, what string) error {
 	var lastOut string
 	for _, tag := range []string{"v" + d.Version, d.Version} {
-		out, err := git("-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1", "--branch", tag, gitURL(d.Source), dir)
+		out, err := git("-c", "advice.detachedHead=false", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "clone", "--quiet", "--depth", "1", "--branch", tag, gitURL(d.Source), dir)
 		if err == nil {
-			return nil
+			return dropFakeSymlinks(dir)
 		}
 		if out == "" {
 			return err
@@ -235,6 +237,29 @@ func cloneTag(d Dep, dir, what string) error {
 		os.RemoveAll(dir)
 	}
 	return fmt.Errorf("%s「%s」を取ってこられません(タグ v%s か %s があるか確かめてください):\n%s", what, d, d.Version, d.Version, strings.TrimSpace(lastOut))
+}
+
+// dropFakeSymlinks は、シンボリックリンクを作れない所(Windows のふつうの設定)で Git が
+// リンク先の名前を書いたふつうのファイルにしたものを消す。hashDir はシンボリックリンクを数えないので、
+// 残すとほかの OS と中身のハッシュが違ってしまう
+func dropFakeSymlinks(dir string) error {
+	out, err := git("-C", dir, "-c", "core.quotepath=false", "ls-files", "-s")
+	if err != nil {
+		return fmt.Errorf("取ってきたもののファイルの一覧を読めません: %s", strings.TrimSpace(out))
+	}
+	for _, line := range strings.Split(out, "\n") {
+		meta, name, ok := strings.Cut(line, "\t")
+		if !ok || !strings.HasPrefix(meta, "120000 ") {
+			continue
+		}
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
+			if err := os.Remove(p); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // LatestVersion は Git のタグから一番新しい版を探す
