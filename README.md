@@ -1589,7 +1589,7 @@ m を 会員JSON化して JSON文字列にして 表示する
 
 1. **【JSON】 makes the conversion to and from JSON.** `会員 は 【JSON】 を 導出する` (with `「JSON」 を 読み込んで 使う` or `「JSON」 を 読み込む`) defines `会員 を 会員JSON化する は JSON` and `JSON を 会員JSON復元する は （会員 と 文字列） の 成否`. This is the fifth stage of the plan for deriving and quasi-quotes (#192), and the first deriver in the standard library (`JSON導出する` in `lib/JSON.suru`).
 2. **The JSON shape.** A record (one form) becomes an object with one item per field: `{"番号":1,"名前":"花子","好物":["茶","餅"]}`. A type with several forms adds a `形` item with the form's name: `{"形":"長方形","幅":2,"高":3}`, and `{"形":"点"}` for a form without fields.
-3. **Field types.** `数`, `文字列`, `真偽`, `JSON` (kept as it is), `X の リスト`, and other types that also derive 【JSON】 (their `…JSON化する` and `…JSON復元する` are used). Other field types, and types with parameters (甲・乙 …), are errors when deriving.
+3. **Field types.** `数`, `十進` (a JSON number with its digits), `文字列`, `真偽`, `JSON` (kept as it is), `X の リスト`, and other types that also derive 【JSON】 (their `…JSON化する` and `…JSON復元する` are used). Other field types, and types with parameters (甲・乙 …), are errors when deriving.
 4. **Failures name the field.** `会員JSON復元する` returns `失敗` with a message such as 「番号が数ではありません」 or 「「形」が三角の形はありません」. The helpers it uses, `JSON数復元する`, `JSON文字列復元する`, `JSON真偽復元する` and `JSONリスト復元する`, can also be used by hand.
 
 ### Tests in the same file and examples
@@ -1878,7 +1878,7 @@ a に b を 十進加算して 表示する                                # 0.3
 5. **Compare by value.** `a を b で 十進比較する` is -1, 0 or 1, and `a が b に 十進等価である` tells whether the values are equal (1.5 and 1.50 are). `=` also compares the digits, so 1.5 and 1.50 differ there. There are also `十進零である` and `十進負である`.
 6. **Writing keeps the digits.** `十進文字列にする` gives 「1234.50」 and `十進桁区切りする` 「1,234.50」. `表示する` prints with `十進文字列にする` too (the `表示可能` trait). `十進小数にする` turns it back into a `小数` (it may lose digits).
 7. **「金額」 writes yen and computes the consumption tax.** `円書式にする` (「1,234円」), `円記号書式にする` (「¥1,234」, 「-¥500」), `三角書式にする` (a negative number as 「△1,234」), `漢数字にする` (「一万二千三百四十五」), `大字にする` (「壱萬弐阡参百四拾伍」, the numerals for receipts) and `金額大字書式にする` (「金壱萬円也」). For the tax, `本体 を 率 で 方式 に 税額計算する` and `税込計算する`, and `内税額計算する` for the tax inside a price with tax; they round to whole yen. The rate is `標準税率` (10%), `軽減税率` (8%) or a decimal of your own.
-8. **Digits in compiled programs.** The integer has to fit the integer range of compiled programs (±2^62, about 18 digits). One trillion yen with 4 decimal places still fits. The interpreter has no limit.
+8. **Digits in compiled programs.** The integer has to fit the integer range of compiled programs (±2^62, about 18 digits), so a decimal is read with at most 18 digits (see "Decimals with JSON, databases and other uses"). One trillion yen with 4 decimal places still fits, and products are divided without overflowing on the way (`十進積除算する`).
 9. **`四捨五入する` and `小数書式にする` in 「標準」 are fixed too.** `四捨五入する` now rounds halves away from zero (`-2.5` is -3; it was -2). `小数書式にする` rounds the digits that the number prints as, so `1.005 を 2 で 小数書式にする` is 「1.01」 (it was 「1.00」, because the 小数 1.005 is 1.00499…).
 
 ### Interest and repayment schedules (「利息」)
@@ -1923,6 +1923,27 @@ a に b を 十進加算して 表示する                                # 0.3
 
 1. **`「検査数字」 を 読み込む` computes and checks the check digits of numbers.** Give numbers as strings of half-width digits, so that leading zeros stay. The `…検査数字計算する` functions give the check digit as a `成功`, or a `失敗` with the reason when the number of digits is wrong. The `…である` functions tell whether the form and the check digit are right. It is written in Suru in `lib/検査数字.suru`.
 2. **The numbers.** The Individual Number (My Number, 12 digits): `個人番号検査数字計算する` (from the first 11 digits) and `個人番号である`. The Corporate Number (13 digits, the check digit first): `法人番号検査数字計算する` (from the last 12 digits) and `法人番号である`. Card numbers (Luhn): `Luhn検査数字計算する` and `Luhn番号である`. JAN codes (13 and 8 digits): `JAN検査数字計算する` and `JANコードである`.
+
+### Decimals with JSON, databases and other uses
+
+```
+「十進」 を 読み込んで 使う
+「JSON」 を 読み込んで 使う
+
+注文 とは 番号 は 数 で 額 は 十進 の 組
+注文 は 【JSON】 を 導出する
+
+（番号 は 1 で 額 は （「1234.50」 を 十進にする） の 注文） を 注文JSON化して JSON文字列にして 表示する  # {"番号":1,"額":1234.50}
+（「{"番号":2,"額":9999999999999999.99}」 を JSON十進解析して 取出する） を 注文JSON復元して 表示する
+（（「1000000000000.0000」 を 十進にする） と （「0.00125」 を 十進にする）） を （「365」 を 十進にする） で 0 へ 切捨 に 十進積除算して 表示する  # 3424657
+```
+
+1. **JSON numbers keep their digits with `JSON十進`.** `JSON数` holds a `数`, so `JSON解析する` turns 9999999999999999.99 into a double and digits are lost. `s を JSON十進解析する` reads every number as `d の JSON十進`, a decimal with the digits as written (1234.50 keeps its 0), and fails for a number of more than 18 digits instead of losing them. `JSON文字列にする` writes a `JSON十進` with all its digits. Decimals have the `JSON化可能` trait, so they can be values in a 【JSON物】 block, and a 【JSON】 derivation can have `十進` fields: they are written as JSON numbers with their digits, and read back from a `JSON十進`, a `JSON数` (its shortest digits) or a string such as "1234.50" (`JSON十進復元する`). `JSON数復元する` also accepts a `JSON十進` (as a 小数).
+2. **A decimal has at most 18 digits.** `十進読取する` (and `十進にする`, `十進化する`, `JSON十進解析する`) reads at most 18 digits in all and 18 after the point (`十進の最大桁数`), so that every decimal fits the integers of compiled programs (±2^62). A longer string is a `失敗` with 「…は桁が多すぎます」 in the interpreter too, so the interpreter and compiled programs agree. Zeros at the end after the point are dropped first when that is enough (「1.500000000000000000000」 is 1.5).
+3. **Products are divided without overflow on the way.** `xs を c で n へ 方式 に 十進積除算する` is the product of the decimals in xs divided by c, rounded once to n digits. It does not go over ±2^62 on the way as long as the result fits, so a large amount times a rate with many digits can be divided (`十進除算する`, `日割利息計算する`, `月割利息計算する` and `内税額計算する` use it). `十進乗算する` drops the zeros at the end of both numbers first when the exact product would not fit (`十進正規化する`, which turns 1.500 into 1.5).
+4. **`=` on decimals is reported by the linter.** `=` compares the digits after the point too (1.5 = 1.50 is 偽). `suru --点検` reports `=` and `!=` on values made by 「十進」, 「金額」 and 「利息」 (and by functions declared `… は 十進` in the file) as 「十進の等号」, except in examples. Using `+`, `-`, `*`, `/` or `<` on decimals is a type error that names the function to use instead (「a に b を 十進加算する」).
+5. **`小数書式にする` is as fast as before.** It only looks at the printed digits when a half is near the rounding place; otherwise it rounds with arithmetic. With many places it copies the digits instead of going over ±2^62 (`12345678.9 を 12 で 小数書式にする` is 「12345678.900000000000」). `振込名義にする` and the other functions of 「仮名」 find characters in their tables with the built-in `含有である` and `分割する` (about five times faster).
+6. **Where decimals do not go.** The small Suru for microcontrollers has no records, lists or 小数, so 「十進」, 「金額」, 「利息」, 「仮名」 and 「検査数字」 cannot be used there; keep amounts as integers of the smallest unit (32 bits on the Uno). External C functions and shared libraries cannot take or give a `十進` (a record): pass the string of `十進文字列にする` or the two integers `仮数` and `桁`. In databases, store decimals as text, NUMERIC or DECIMAL with `DB十進にする` of suru-lang/db and read them with `DB十進取出する` (not REAL or DOUBLE).
 
 ## License
 
