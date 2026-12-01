@@ -4,6 +4,18 @@
 
 「する」本体(`suru`・`suruc`・`suru-ls`・`kumu` と同梱の `lib/`)の変更です。0.7.0 より前の版は [GitHub Releases](https://github.com/suru-lang/suru/releases) にあります。VS Code 拡張の版は別です。
 
+## 0.16.0
+
+### 新しいもの
+
+1. **WebAssembly でブラウザの頁を動かす。** `suruc --対象 browser` は、プログラムを [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) で `.wasm` にし、読み込み役 `suru-browser.js` と頁を書きます。頁は「ブラウザ」で Elm の形に書き、`初期 から 更新 へ 描画 より 頁アプリ作成する` を C の名前 `app` で出します。変わったところだけを描き直し、`時計付けする`・`開始時付けする`・`読上部品にする` で刻み・乱数の種・声を知らせとして使えます(README の「ブラウザで動かす」「ブラウザ向け(WebAssembly)」、#284)。
+2. **【画面】で画面を1行1部品で書く。** `札.組名 内容 → 知らせ` の形で子は字下げし、`差込 式` で部品のリスト、`@名前 式` で属性を書きます。`頁文字列化する` は部品を JSON にして試験で比べられます(#284)。
+3. **kumu でブラウザ向けに作る。** 組.suru に `対象 とは 「browser」` と書くと、`kumu 作る` が `.wasm`・`suru-browser.js`・`公開/` のファイルを `出力/ブラウザ/` に置き、`kumu 実行` が `http://localhost:8000/` で見せます(`--ポート`)。`kumu 新規 名前 --対象 browser` で数えるアプリと頁と試験の雛形ができます(#284)。
+4. **例: そろばん練習。** `examples/ブラウザ/そろばん.suru` は、押せる珠のそろばんで、見取り算を採点し、読み上げ算では数を読み上げます(#284)。
+5. **公式ライブラリに otel v0.1.0 を足した。** [suru-lang/otel](https://github.com/suru-lang/otel) は OpenTelemetry のトレースです: スパン、W3C traceparent、OTLP/HTTP(JSON)への送り出し、http のサーバーとクライアント・屋台の道のスパン(#285)。
+
+VS Code 拡張は 0.16.0 です(拡張そのものの変更はなく、する 0.16.0 に合わせました)。
+
 ## 0.15.0
 
 ### 新しいもの
