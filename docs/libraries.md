@@ -41,6 +41,7 @@ kumu fetches the dependencies of a library too (for example, `github.com/suru-la
 | [regex](https://github.com/suru-lang/regex) | `「正規表現」` | PCRE2 regular expressions: search, search all, replace, split | 0.9.1 | [docs](https://suru-lang-regex.readthedocs.io/en/latest/) |
 | [gui-sdl3](https://github.com/suru-lang/gui-sdl3) | `「画面」` | windows, shapes and Japanese text with SDL3, and Elm-like widgets | 0.9.1 | [docs](https://gui-sdl3.readthedocs.io/en/latest/) |
 | [python](https://github.com/suru-lang/python) | `「Python」` | runs Python code and scripts in the same process (embedded libpython) and gets values back | 0.9.1 | [README](https://github.com/suru-lang/python/blob/main/README.md) |
+| [otel](https://github.com/suru-lang/otel) | `「OTel」` `「OTel/HTTP計測」` `「OTel/屋台計測」` | OpenTelemetry tracing: spans, W3C traceparent, OTLP/HTTP (JSON) export, and spans for the http server and client and for 屋台 routes | 0.15.0 | [README](https://github.com/suru-lang/otel/blob/main/README.md) |
 
 "—" means the README asks for no particular version. 「蔵」, 「台帳」 and the drivers fit together: the same program runs on SQLite, PostgreSQL or MySQL by changing the driver. The same list is on the [website](https://suru-lang.github.io/libraries.html).
 
