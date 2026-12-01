@@ -1909,7 +1909,7 @@ a に b を 十進加算して 表示する                                # 0.3
 ```
 
 1. **`「仮名」 を 読み込む` converts half-width and full-width katakana, and hiragana and katakana.** Half-width katakana is common in old bank and card data. `全角カナ変換する` joins `ﾞ` and `ﾟ` to the kana before them (`ｶﾞ` becomes `ガ`), and `半角カナ変換する` splits them again. `片仮名変換する` and `平仮名変換する` convert between hiragana and katakana. Other characters stay as they are. It is written in Suru in `lib/仮名.suru`.
-2. **Account names for transfers.** `s を 振込名義にする` makes the form of account names in Zengin data (half-width katakana, capital letters and digits; small kana become large, `ｯ` becomes `ﾂ`, and the long vowel mark `ー` becomes `-`). `s が 振込名義である` tells whether s has only the characters allowed there (digits, capital letters, `ｦ` and `ｱ` to `ﾝ`, `ﾞ`, `ﾟ`, the space and `( ) . - / ｢ ｣ , \`). Shorten company words yourself (like `株式会社` to `ｶ)`).
+2. **Account names for transfers.** `s を 振込名義にする` makes the form of account names in Zengin data (half-width katakana, capital letters and digits; small kana become large, `ｯ` becomes `ﾂ`, and the long vowel mark `ー` becomes `-`). `s が 振込名義である` tells whether s has only the characters allowed there (digits, capital letters, `ｦ` and `ｱ` to `ﾝ`, `ﾞ`, `ﾟ`, the space and `( ) . - / ｢ ｣ , \`). `s を 略語付振込名義にする` also shortens company words such as `株式会社`, `有限会社`, `医療法人` and `カブシキガイシャ`: `ｶ)ｻﾝﾌﾟﾙ` when the word is at the start, `ｻﾝﾌﾟﾙ(ｶ` at the end, and `(ｶ)` in the middle. Kanji names cannot be read as kana, so give the reading in kana.
 
 ### Check digits (「検査数字」)
 
