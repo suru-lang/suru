@@ -965,7 +965,7 @@ c を （p を 受け取って p の 横 を 表示する を 返すこと） �
 
 4. **Windows にも同じ3つを配る。** `suruc.exe`・`suru-ls.exe`・`kumu.exe` を amd64 と arm64 の `.zip` に固めます。リリースの流れは公開の前に、windows-latest で MSYS2 の clang と lld を使って amd64 のものを動かし、`suruc` と `kumu` で小さなプログラムを作って動かします。Windows でまだ使えないものは「Windows の標準ライブラリ」にあります。
 
-5. **Homebrew はソースからビルドする。** formula(`packaging/homebrew/make_formula.py` が作る)は、タグのソースから Go で `suruc`・`suru-ls`・`kumu` を作り、Python 版の `suru` を libexec に置いてラッパーで動かします。clang は入れず、caveats で案内します(macOS では Xcode のコマンドラインツールに入っているので)。
+5. **Homebrew はソースからビルドする。** formula(`packaging/homebrew/make_formula.py` が作る)は、タグのソースから Go で `suruc`・`suru-ls`・`kumu` を作り、Python 版の `suru` を libexec に置いてラッパーで動かします。clang は入れず、clang が無いときだけ caveats で案内します(macOS では Xcode のコマンドラインツールも Xcode も無いとき、ほかでは PATH に `clang` が無いとき)。
 
 6. **持ち主の名前に頼らない。** ワークフローは tap やリリースの案内に使う持ち主の名前を GitHub から受け取ります。organization などに移したときは、`packaging/move_owner.py` が URL・Go のモジュールの道・tap・publisher をまとめて書きかえます(手順は [docs/リリース.md](docs/リリース.md) の「organization などに移すとき」)。
 
