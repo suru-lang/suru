@@ -971,7 +971,7 @@ c を （p を 受け取って p の 横 を 表示する を 返すこと） �
 
 4. **Windows gets the same three programs.** `suruc.exe`, `suru-ls.exe` and `kumu.exe` are packed in a `.zip` for amd64 and arm64. The release workflow runs the amd64 ones on windows-latest with MSYS2's clang and lld, building and running a small program with `suruc` and `kumu`, before publishing. What doesn't work on Windows yet is in "Standard library on Windows".
 
-5. **Homebrew builds from source.** The formula (made by `packaging/homebrew/make_formula.py`) builds `suruc`, `suru-ls` and `kumu` with Go from the tag's source, and puts the Python `suru` in libexec, run through a wrapper. It doesn't install clang; the caveats explain it (on macOS it comes with the Xcode command line tools).
+5. **Homebrew builds from source.** The formula (made by `packaging/homebrew/make_formula.py`) builds `suruc`, `suru-ls` and `kumu` with Go from the tag's source, and puts the Python `suru` in libexec, run through a wrapper. It doesn't install clang; the caveats explain it only when clang is missing (on macOS, when neither the Xcode command line tools nor Xcode is installed; elsewhere, when `clang` isn't on PATH).
 
 6. **Nothing depends on the owner's name.** The workflows get the owner name used for the tap and release notes from GitHub. When moving to an organization or the like, `packaging/move_owner.py` rewrites the URLs, Go module paths, tap and publisher together (the steps are in 「organization などに移すとき」 in [docs/リリース.md](docs/リリース.md)).
 

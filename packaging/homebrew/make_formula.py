@@ -43,12 +43,25 @@ class Suru < Formula
     pkgshare.install "examples"
   end
 
+  # clang が見つからないときだけ案内する(入っているのに毎回出ると紛らわしい)。
+  # macOS の /usr/bin/clang はコマンドラインツールが無くてもある入口なので、
+  # PATH ではなくコマンドラインツールか Xcode が入っているかで見る。
   def caveats
-    <<~EOS
-      バイナリを作る(suru --翻訳、suruc)には clang が要ります。
-      macOS では Xcode のコマンドラインツール(xcode-select --install)に入っています。
-      Linux では、ディストリビューションの clang か brew install llvm を入れてください。
-    EOS
+    if OS.mac?
+      return if MacOS::CLT.installed? || MacOS::Xcode.installed?
+
+      <<~EOS
+        バイナリを作る(suru --翻訳、suruc)には clang が要ります。
+        Xcode のコマンドラインツールを入れてください: xcode-select --install
+      EOS
+    else
+      return if which("clang")
+
+      <<~EOS
+        バイナリを作る(suru --翻訳、suruc)には clang が要ります。
+        ディストリビューションの clang を入れてください(PATH の上で clang という名前で見つかるように)。
+      EOS
+    end
   end
 
   test do
