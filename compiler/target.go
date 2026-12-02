@@ -22,6 +22,11 @@ func TargetWindows() bool {
 	return strings.Contains(t, "windows") || strings.Contains(t, "mingw")
 }
 
+// Wasm32 は wasm32(WebAssembly)向けに作るか(suruc --対象 browser と、ブラウザの中のコンパイラ cmd/suru-wasm が設定する)。
+// wasm32 の C では long と size_t が 32 ビットなので、外部の関数の「数」を 32 ビットで渡し、受け取った値を 64 ビットに広げる
+// (標準ライブラリの malloc・fread・fwrite・ftell・getcwd・read・write などの「数」は size_t か long)
+var Wasm32 bool
+
 // windowsNoLibs は Windows にはなく C の標準のライブラリに入っているものと、作るときに必ず入れる pthread
 var windowsNoLibs = map[string]bool{"dl": true, "rt": true, "pthread": true}
 
