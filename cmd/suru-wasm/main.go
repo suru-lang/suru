@@ -64,6 +64,7 @@ func main() {
 		panic(err)
 	}
 	compiler.LibFS = sub
+	compiler.Wasm32 = true
 	js.Global().Set("suruCompile", js.FuncOf(compile))
 	js.Global().Set("suruRuntimeSource", string(suru.Runtime))
 	select {}

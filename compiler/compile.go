@@ -1073,18 +1073,18 @@ func (c *Compiler) externBody(name string, params []Param, ext *Extern) genBody 
 			c.linkLibs = append(c.linkLibs, lib)
 		}
 	}
-	ret := ffiIR[ext.Result]
+	ret := cIR(ext.Result)
 	var ps []string
 	if ext.CArgs == nil {
 		for _, t := range ext.Params {
-			ps = append(ps, ffiIR[t])
+			ps = append(ps, cIR(t))
 		}
 	} else {
 		for _, a := range ext.CArgs {
 			if a.IsConst {
-				ps = append(ps, "i64")
+				ps = append(ps, cIR("i64"))
 			} else {
-				ps = append(ps, ffiIR[ext.Params[a.Param]])
+				ps = append(ps, cIR(ext.Params[a.Param]))
 			}
 		}
 	}
@@ -1113,14 +1113,19 @@ func (c *Compiler) externBody(name string, params []Param, ext *Extern) genBody 
 				continue
 			}
 			cv := fg.call(ffiIR[t], "@rt_ffi_"+t, fmt.Sprintf("i64 %s, ptr %s, i32 %d, i32 %%pos", v, fname, partIDs[p.Part]))
-			args = append(args, ffiIR[t]+" "+cv)
+			if t == "i64" && Wasm32 {
+				n := fg.tmp()
+				fg.emit(n + " = trunc i64 " + cv + " to i32")
+				cv = n
+			}
+			args = append(args, cIR(t)+" "+cv)
 		}
 		if ext.CArgs != nil {
 			byParam := args
 			args = nil
 			for _, a := range ext.CArgs {
 				if a.IsConst {
-					args = append(args, fmt.Sprintf("i64 %d", a.Const))
+					args = append(args, fmt.Sprintf("%s %d", cIR("i64"), a.Const))
 				} else {
 					args = append(args, byParam[a.Param])
 				}
@@ -1138,6 +1143,11 @@ func (c *Compiler) externBody(name string, params []Param, ext *Extern) genBody 
 		case "void":
 			return "1" // 数の 0
 		case "i64":
+			if Wasm32 {
+				w := fg.tmp()
+				fg.emit(w + " = sext i32 " + r + " to i64")
+				r = w
+			}
 			return fg.call("i64", "@rt_ffi_from_i64", fmt.Sprintf("i64 %s, ptr %s, i32 %%pos", r, fname))
 		case "f64":
 			return fg.call("i64", "@rt_float", "double "+r)
@@ -1155,6 +1165,14 @@ func (c *Compiler) externBody(name string, params []Param, ext *Extern) genBody 
 		k := c.closure(name, []Param{{Part: WO, Name: fmt.Sprintf("\x00捨てる%d", c.uid())}}, genBody(call), sc, fg, false)
 		return fg.call("i64", "@rt_ffi_action", fmt.Sprintf("i64 %s, ptr %s, i32 %%pos", k, fname))
 	}
+}
+
+// cIR は外部の関数を呼ぶときの C の型の LLVM IR の型(wasm32 向けなら「数」は 32 ビット。Wasm32 を見る)
+func cIR(t string) string {
+	if t == "i64" && Wasm32 {
+		return "i32"
+	}
+	return ffiIR[t]
 }
 
 // mainThreadCall は主スレッドで呼ぶ: 関数の番地と引数を rt_ffi_mt_buf に置き、それを読んで呼ぶ関数を rt_ffi_main に渡す

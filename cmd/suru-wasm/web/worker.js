@@ -32,7 +32,13 @@ async function run(args, files) {
   try {
     return await runClang(['clang', ...args], files, { stderr: (b) => { if (b) err += dec.decode(b, { stream: true }); } });
   } catch (e) {
-    throw new Error((err || e.message || String(e)).trim());
+    const text = (err || e.message || String(e)).trim();
+    const missing = [...new Set([...text.matchAll(/undefined symbol: (\S+)/g)].map((m) => m[1]))];
+    if (missing.length) {
+      throw new Error('WASI(ブラウザや wasmtime)には無い C の関数を使っています: ' + missing.join('・') +
+        '\nプロセス・シグナル・動的リンク・通信は、WebAssembly ではまだ使えません');
+    }
+    throw new Error(text);
   }
 }
 

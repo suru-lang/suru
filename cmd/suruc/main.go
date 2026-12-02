@@ -258,6 +258,7 @@ func run(args []string) int {
 // buildBrowser はブラウザ向けの .wasm と読み込み役 suru-browser.js と頁の雛形(--ll なら IR)を作る。
 // プログラムは共有ライブラリと同じ形(一番外は定義だけ、頁アプリを「app」として出す)
 func buildBrowser(source, baseDir, abs, stem, out, opt string, check, llOnly bool, report func(*compiler.SuruError) int) int {
+	compiler.Wasm32 = true // wasm32 の C の long・size_t は 32 ビット
 	ir, serr := compiler.CompileLibrary(source, baseDir, abs, check)
 	if serr != nil {
 		return report(serr)
