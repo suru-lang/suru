@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ブラウザでコンパイル — する</title>
+<style>
+  :root { --bg:#f7f9fc; --fg:#1d2433; --muted:#5b667a; --accent:#1f4e8c; --card:#fff; --line:#d6dde8; --err:#b3261e; }
+  body { margin:0; font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 16px; }
+  textarea { width:100%; box-sizing:border-box; min-height: 220px; font: 15px/1.6 ui-monospace, "Noto Sans Mono CJK JP", monospace;
+    padding:12px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin: 12px 0; }
+  button, a.button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color:#fff; cursor:pointer; text-decoration:none; }
+  button.secondary, a.button.secondary { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=text] { font: inherit; padding: 7px 10px; border:1px solid var(--line); border-radius:8px; width: 14em; }
+  #status { color: var(--muted); min-height: 1.5em; }
+  pre { background:#111827; color:#e5e7eb; padding:12px; border-radius:8px; overflow:auto; min-height: 3em; white-space: pre-wrap; }
+  pre .err { color: #fca5a5; }
+  code { background: #e8edf5; padding: 1px 5px; border-radius: 4px; }
+  .note { font-size: .9rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>ブラウザでコンパイル</h1>
+  <p class="lead">する のプログラムを、このブラウザの中だけで WebAssembly(WASI の実行ファイル)にします。サーバーには送りません。</p>
+  <textarea id="src" spellcheck="false"></textarea>
+  <div class="row">
+    <label>名前 <input type="text" id="name" value="プログラム"></label>
+    <button id="compile">コンパイルする</button>
+    <button id="run" class="secondary" disabled>この頁で動かす</button>
+    <a id="download" class="button secondary" hidden>.wasm をダウンロード</a>
+  </div>
+  <div id="status"></div>
+  <pre id="out"></pre>
+  <p class="note">ダウンロードした .wasm は、<code>wasmtime run -W exceptions=y プログラム.wasm</code> で動きます(「試行する」に WebAssembly の例外を使うため)。
+  Node.js 22 以降と、Chrome 137・Firefox 131・Safari 18.4 以降のブラウザでも動きます。</p>
+</main>
+<script type="module">
+import { WASI, File, OpenFile, ConsoleStdout, PreopenDirectory } from 'https://cdn.jsdelivr.net/npm/@bjorn3/browser_wasi_shim@0.4.2/dist/index.js';
+
+const $ = (id) => document.getElementById(id);
+const sample = await (await fetch('./sample.suru')).text();
+$('src').value = sample;
+const worker = new Worker('./worker.js', { type: 'module' });
+let lastWasm = null;
+let t0 = 0;
+
+function show(text, cls) {
+  const span = document.createElement('span');
+  if (cls) span.className = cls;
+  span.textContent = text + '\n';
+  $('out').append(span);
+}
+
+worker.onmessage = (ev) => {
+  const m = ev.data;
+  if (m.type === 'progress') { $('status').textContent = m.text; return; }
+  $('compile').disabled = false;
+  if (m.type === 'error') { $('status').textContent = 'コンパイルできませんでした'; show(m.message, 'err'); return; }
+  lastWasm = m.wasm;
+  const secs = ((performance.now() - t0) / 1000).toFixed(1);
+  $('status').textContent = `できました(${(m.wasm.length / 1024).toFixed(0)} KB、${secs} 秒。IR ${m.irMs.toFixed(0)} ms・clang ${(m.linkMs / 1000).toFixed(1)} 秒)`;
+  const a = $('download');
+  if (a.href) URL.revokeObjectURL(a.href);
+  a.href = URL.createObjectURL(new Blob([m.wasm], { type: 'application/wasm' }));
+  a.download = ($('name').value.trim() || 'プログラム') + '.wasm';
+  a.hidden = false;
+  $('run').disabled = false;
+  runWasm();
+};
+
+$('compile').onclick = () => {
+  $('compile').disabled = true; $('run').disabled = true; $('download').hidden = true;
+  $('out').textContent = '';
+  t0 = performance.now();
+  worker.postMessage({ source: $('src').value, name: ($('name').value.trim() || 'プログラム') + '.suru' });
+};
+
+async function runWasm() {
+  $('out').textContent = '';
+  const fds = [new OpenFile(new File([])),
+    ConsoleStdout.lineBuffered((l) => show(l)),
+    ConsoleStdout.lineBuffered((l) => show(l, 'err')),
+    new PreopenDirectory('.', new Map())];
+  const wasi = new WASI([$('download').download], [], fds, { debug: false });
+  try {
+    const { instance } = await WebAssembly.instantiate(lastWasm, { wasi_snapshot_preview1: wasi.wasiImport });
+    const code = wasi.start(instance);
+    if (code) show(`(終了コード ${code})`, 'err');
+  } catch (e) { show(String(e), 'err'); }
+}
+$('run').onclick = runWasm;
+</script>
+</body>
+</html>
