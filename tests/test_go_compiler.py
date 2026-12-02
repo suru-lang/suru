@@ -118,6 +118,16 @@ def test_2つのファイルにある型と同じ名前の変数で同じIR(suru
     compare(path, suruc, tmp_path)
 
 
+def test_ならばの枝で読み込んだファイルの型で同じIR(suruc, tmp_path):
+    from test_blocks import FIGURE_LIB, FIGURE_MAIN
+
+    (tmp_path / "図形.suru").write_text(FIGURE_LIB, encoding="utf-8")
+    path = tmp_path / "main.suru"
+    path.write_text(FIGURE_MAIN, encoding="utf-8")
+    compare(path, suruc, tmp_path)
+    assert (tmp_path / "go.ll").exists()
+
+
 def test_バイナリを作って動かす(suruc, tmp_path):
     if shutil.which("clang") is None:
         pytest.skip("clang がありません")

@@ -2559,7 +2559,7 @@ func qualifyTypeNames(nodes []*LNode, ctx *ParseContext) {
 					n.Line.Tokens[i] = &nt
 				}
 			}
-			fix(n.Children)
+			fix(innerNodes(n))
 		}
 	}
 	fix(nodes)
@@ -2607,7 +2607,7 @@ func localNames(nodes []*LNode) map[string]bool {
 					break
 				}
 			}
-			visit(n.Children)
+			visit(innerNodes(n))
 		}
 	}
 	visit(nodes)
@@ -3330,7 +3330,7 @@ func preludeWordLine(nodes []*LNode) (Pos, bool) {
 				return n.Line.Number, true
 			}
 		}
-		if line, ok := preludeWordLine(n.Children); ok {
+		if line, ok := preludeWordLine(innerNodes(n)); ok {
 			return line, true
 		}
 	}
@@ -3692,8 +3692,23 @@ func checkOpenImports(statements []Node) {
 func joinInNodes(nodes []*LNode, modules map[string]bool) {
 	for _, n := range nodes {
 		n.Line.Tokens = must(joinModuleNames(n.Line.Tokens, modules))
-		joinInNodes(n.Children, modules)
+		joinInNodes(innerNodes(n), modules)
 	}
+}
+
+// innerNodes は行の深い行と、行の中の DO の字句の文(「もし … ならば 以下の手順です」+ 深い行 + 「以上」の後に
+// 「そうでなければ …」が続くとき、closeIjou が手順の文を DO の字句にして行に入れる(#190))。suru.py の inner_nodes と同じ
+func innerNodes(n *LNode) []*LNode {
+	var dos []*LNode
+	for _, t := range n.Line.Tokens {
+		if t.Kind == "DO" {
+			dos = append(dos, t.Do...)
+		}
+	}
+	if len(dos) == 0 {
+		return n.Children
+	}
+	return append(dos, n.Children...)
 }
 
 // --- 準クォートの展開(#192) ---
@@ -3719,7 +3734,7 @@ var quasiFailLine = regexp.MustCompile(`(?s)^([0-9]+)行目[:：][ \t　]*(.*)$`
 
 func hasQuasi(nodes []*LNode) bool {
 	for _, n := range nodes {
-		if n.Line.HasQuasi || n.Line.Derive != nil || hasQuasi(n.Children) {
+		if n.Line.HasQuasi || n.Line.Derive != nil || hasQuasi(innerNodes(n)) {
 			return true
 		}
 	}
@@ -3796,6 +3811,11 @@ func skipQuasi(nodes []*LNode) []*LNode {
 		}
 		if !n.Line.HasQuasi {
 			n.Children = skipQuasi(n.Children)
+			for _, t := range n.Line.Tokens {
+				if t.Kind == "DO" {
+					t.Do = skipQuasi(t.Do)
+				}
+			}
 			out = append(out, n)
 			continue
 		}
@@ -3824,6 +3844,11 @@ func expandQuasi(nodes []*LNode, mods []*Module, depth int, top bool, ctx *Parse
 		}
 		if !n.Line.HasQuasi {
 			n.Children = expandQuasi(n.Children, mods, depth, false, ctx)
+			for _, t := range n.Line.Tokens {
+				if t.Kind == "DO" {
+					t.Do = expandQuasi(t.Do, mods, depth, false, ctx)
+				}
+			}
 			out = append(out, n)
 			continue
 		}

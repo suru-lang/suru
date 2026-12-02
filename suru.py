@@ -4130,7 +4130,7 @@ def _qualify_type_names(nodes: list, ctx: ParseContext) -> None:
     def walk(ns: list) -> None:
         for n in ns:
             n.line.tokens = fix(n.line.tokens)
-            walk(n.children)
+            walk(inner_nodes(n))
 
     walk(nodes)
 
@@ -4162,7 +4162,7 @@ def _local_names(nodes: list) -> set:
                             if d == 0 and h.kind == "WORD" and j + 1 < len(head) and head[j + 1].kind == "PART":
                                 names.add(h.value)
                     break
-            visit(n.children)
+            visit(inner_nodes(n))
 
     visit(nodes)
     return names
@@ -4187,7 +4187,7 @@ def _prelude_word_line(nodes: list) -> int | None:
                     or t.kind == "CALL" and t.value == PRELUDE_TRY
                     and not any(u.kind == "PART" and u.value == "で" for u in n.line.tokens)):
                 return n.line.number
-        line = _prelude_word_line(n.children)
+        line = _prelude_word_line(inner_nodes(n))
         if line is not None:
             return line
     return None
@@ -4226,7 +4226,14 @@ def _check_open_imports(statements: list) -> None:
 def _join_in_nodes(nodes: list, modules: set) -> None:
     for n in nodes:
         n.line.tokens = join_module_names(n.line.tokens, modules)
-        _join_in_nodes(n.children, modules)
+        _join_in_nodes(inner_nodes(n), modules)
+
+
+def inner_nodes(n: Node) -> list:
+    """行の深い行と、行の中の DO の字句の文(「もし … ならば 以下の手順です」+ 深い行 + 「以上」の後に
+    「そうでなければ …」が続くとき、close_ijou が手順の文を DO の字句にして行に入れる(#190))"""
+    dos = [c for t in n.line.tokens if t.kind == "DO" for c in t.value]
+    return dos + n.children if dos else n.children
 
 
 _QUASI_RECORD: tuple | None = None  # 「--展開」: (調べるファイルの ParseContext, [(頭の行, 以上の行, 展開したソース, 式なら字下げ)])
@@ -4260,7 +4267,7 @@ def expand_source(source: str, base_dir: str, path: str) -> str:
 
 
 def _has_quasi(nodes: list) -> bool:
-    return any(n.line.quasi is not None or n.line.derive is not None or _has_quasi(n.children) for n in nodes)
+    return any(n.line.quasi is not None or n.line.derive is not None or _has_quasi(inner_nodes(n)) for n in nodes)
 
 
 def find_expander(name: str, modules: list, line: int, derive: bool = False) -> tuple:
@@ -4426,6 +4433,9 @@ def _skip_quasi(nodes: list) -> list:
             continue
         if n.line.quasi is None:
             n.children = _skip_quasi(n.children)
+            for t in n.line.tokens:
+                if t.kind == "DO":
+                    t.value = _skip_quasi(t.value)
             out.append(n)
             continue
         toks = n.line.tokens
@@ -4451,6 +4461,9 @@ def expand_quasi(nodes: list, modules: list, depth: int = 0, cache: dict | None 
         q = n.line.quasi
         if q is None:
             n.children = expand_quasi(n.children, modules, depth, cache, False)
+            for t in n.line.tokens:
+                if t.kind == "DO":
+                    t.value = expand_quasi(t.value, modules, depth, cache, False)
             out.append(n)
             continue
         toks = n.line.tokens
