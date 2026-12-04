@@ -82,3 +82,88 @@ def test_監査(tmp_path):
         assert r.returncode == 0, r.stderr
         assert r.stdout == CHECK_OUT
         assert len(last.read_text(encoding="utf-8").splitlines()) == 3
+
+
+KEYED = """「監査」 を 読み込んで 使う
+試す とは 以下の手順です
+  道 とは 「{log}」
+  a とは 「入金」 を 道 へ 「秘密の鍵」 で 鍵付監査記録した 結果
+  b とは 「出金」 を 道 へ 「秘密の鍵」 で 鍵付監査記録した 結果
+  （道 を 「秘密の鍵」 で 鍵付監査ファイル検証した 結果） を 表示する
+  （道 を 「違う鍵」 で 鍵付監査ファイル検証した 結果） を 表示する
+  （道 を 監査ファイル検証した 結果） を 表示する
+  （「追記」 を 道 へ 「違う鍵」 で 鍵付監査記録した 結果） を 表示する
+  以上です
+試す
+"""
+
+KEYED_OUT = """（値 は 2 の 成功）
+（理由 は 「1番目の記録のハッシュが合いません(この記録が変えられました)」 の 失敗）
+（理由 は 「1番目の記録のハッシュが合いません(この記録が変えられました)」 の 失敗）
+（理由 は 「2番目の記録のハッシュが合いません(この記録が変えられました)」 の 失敗）
+"""
+
+DAILY = """「監査」 を 読み込んで 使う
+試す とは 以下の手順です
+  フォルダ とは 「{folder}」
+  前日 とは 「古い記録」 を （フォルダ + 「/2020-01-01.log」） へ 「鍵」 で 鍵付監査記録した 結果
+  a とは 「今日の1つ目」 を フォルダ へ 「鍵」 で 日別監査記録した 結果
+  b とは 「今日の2つ目」 を フォルダ へ 「鍵」 で 日別監査記録した 結果
+  （フォルダ を 「鍵」 で 日別監査検証した 結果） を 表示する
+  以上です
+試す
+"""
+
+DAILY_CHECK = """「監査」 を 読み込んで 使う
+試す とは 以下の手順です
+  （「{folder}」 を 「鍵」 で 日別監査検証した 結果） を 表示する
+  以上です
+試す
+"""
+
+
+def hmac_hex(key: str, body: str) -> str:
+    import hmac
+    return hmac.new(key.encode("utf-8"), body.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def test_鍵付監査(tmp_path):
+    modes = [False] + ([True] if suru_compile.find_cc() is not None else [])
+    for compiled in modes:
+        d = tmp_path / ("compiled" if compiled else "interp")
+        d.mkdir()
+        log = d / "log.txt"
+        r = run(KEYED.format(log=log.as_posix()), d, compiled)
+        assert r.returncode == 0, r.stderr
+        assert r.stdout == KEYED_OUT
+        lines = log.read_text(encoding="utf-8").splitlines()
+        # 違う鍵では足さない。各行のハッシュは、最後のタブの前の HMAC-SHA256
+        assert len(lines) == 2
+        for line in lines:
+            body, h = line.rsplit("\t", 1)
+            assert hmac_hex("秘密の鍵", body) == h
+
+
+def test_日別監査(tmp_path):
+    modes = [False] + ([True] if suru_compile.find_cc() is not None else [])
+    for compiled in modes:
+        d = tmp_path / ("compiled" if compiled else "interp")
+        d.mkdir()
+        folder = d / "監査"
+        folder.mkdir()
+        r = run(DAILY.format(folder=folder.as_posix()), d, compiled)
+        assert r.returncode == 0, r.stderr
+        assert r.stdout == "（値 は 3 の 成功）\n"
+        names = sorted(p.name for p in folder.iterdir())
+        assert len(names) == 2 and names[0] == "2020-01-01.log"
+        old = (folder / names[0]).read_text(encoding="utf-8").splitlines()
+        today = (folder / names[1]).read_text(encoding="utf-8").splitlines()
+        assert len(today) == 2
+        # 今日の最初の記録の「前」は、前の日の最後のハッシュ。番号は 1 から
+        assert today[0].split("\t")[2] == old[-1].rsplit("\t", 1)[1]
+        assert today[0].split("\t")[0] == "1"
+        # 前の日のファイルを書き換えると、そのファイルの名前つきで見つかる
+        (folder / names[0]).write_text(old[0].replace("古い", "新しい") + "\n", encoding="utf-8")
+        r = run(DAILY_CHECK.format(folder=folder.as_posix()), d, compiled)
+        assert r.returncode == 0, r.stderr
+        assert r.stdout == "（理由 は 「2020-01-01.log: 1番目の記録のハッシュが合いません(この記録が変えられました)」 の 失敗）\n"
