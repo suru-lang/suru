@@ -33,7 +33,7 @@ kumu fetches the dependencies of a library too (for example, `github.com/suru-la
 | --- | --- | --- | --- | --- |
 | [http](https://github.com/suru-lang/http) | `「HTTP」` `「HTTP/クライアント」` | HTTP server (static files, parallel answering, WebSocket) and HTTP/HTTPS client | 0.14.0 | [docs](https://http.readthedocs.io/en/latest/) |
 | [template](https://github.com/suru-lang/template) | `「雛形」` | Jinja2-like template engine (loops, conditions, filters, inheritance, auto-escaping) | 0.15.0 | [docs](https://suru-lang-template.readthedocs.io/en/latest/) |
-| [db](https://github.com/suru-lang/db) | `「蔵」` | thin database layer: connect, execute, fetch rows, transactions; the driver decides the database | 0.15.0 | [docs](https://suru-lang-db.readthedocs.io/en/latest/) |
+| [db](https://github.com/suru-lang/db) | `「蔵」` | thin database layer: connect, execute, fetch rows, transactions, connection pools; the driver decides the database | 0.15.0 | [docs](https://suru-lang-db.readthedocs.io/en/latest/) |
 | [sqlite](https://github.com/suru-lang/sqlite) | `「SQLite」` | SQLite (libsqlite3), on its own or as the 蔵 driver `SQLite駆動` | 0.15.0 | [docs](https://suru-lang-sqlite.readthedocs.io/en/latest/) |
 | [postgresql](https://github.com/suru-lang/postgresql) | `「PostgreSQL」` | PostgreSQL driver for 蔵 (libpq), `PostgreSQL駆動` | 0.15.0 | [docs](https://suru-lang-postgresql.readthedocs.io/en/latest/) |
 | [mysql](https://github.com/suru-lang/mysql) | `「MySQL」` | MySQL driver for 蔵 (libmysqlclient), `MySQL駆動` | 0.15.0 | [docs](https://suru-lang-mysql.readthedocs.io/en/latest/) |
