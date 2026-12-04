@@ -37,7 +37,7 @@ kumu fetches the dependencies of a library too (for example, `github.com/suru-la
 | [sqlite](https://github.com/suru-lang/sqlite) | `「SQLite」` | SQLite (libsqlite3), on its own or as the 蔵 driver `SQLite駆動` | 0.15.0 | [docs](https://suru-lang-sqlite.readthedocs.io/en/latest/) |
 | [postgresql](https://github.com/suru-lang/postgresql) | `「PostgreSQL」` | PostgreSQL driver for 蔵 (libpq), `PostgreSQL駆動` | 0.15.0 | [docs](https://suru-lang-postgresql.readthedocs.io/en/latest/) |
 | [mysql](https://github.com/suru-lang/mysql) | `「MySQL」` | MySQL driver for 蔵 (libmysqlclient), `MySQL駆動` | 0.15.0 | [docs](https://suru-lang-mysql.readthedocs.io/en/latest/) |
-| [orm](https://github.com/suru-lang/orm) | `「台帳」` | O/R mapper on 蔵: save and find records, conditions as values, one-to-many, tables derived with 【表】, versioned migrations | 0.15.0 | [docs](https://orm.readthedocs.io/en/latest/) |
+| [orm](https://github.com/suru-lang/orm) | `「台帳」` | O/R mapper on 蔵: save and find records, conditions as values, one-to-many and many-to-many, tables derived with 【表】, versioned migrations | 0.15.0 | [docs](https://orm.readthedocs.io/en/latest/) |
 | [regex](https://github.com/suru-lang/regex) | `「正規表現」` | PCRE2 regular expressions: search, search all, replace, split | 0.9.1 | [docs](https://suru-lang-regex.readthedocs.io/en/latest/) |
 | [gui-sdl3](https://github.com/suru-lang/gui-sdl3) | `「画面」` | windows, shapes and Japanese text with SDL3, and Elm-like widgets | 0.9.1 | [docs](https://gui-sdl3.readthedocs.io/en/latest/) |
 | [python](https://github.com/suru-lang/python) | `「Python」` | runs Python code and scripts in the same process (embedded libpython) and gets values back | 0.9.1 | [README](https://github.com/suru-lang/python/blob/main/README.md) |
