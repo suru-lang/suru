@@ -378,19 +378,21 @@ def test_同時に動くスレッドとGC(tmp_path, kind):
 
 @pytest.mark.skipif("binary" not in KINDS or (os.cpu_count() or 1) < 2, reason="clang と2つ以上のコアが必要")
 def test_並列写像は速くなる(tmp_path):
-    def best(src: str, d: pathlib.Path) -> float:
-        cmd = build(src, d, "binary")
-        times = []
-        for _ in range(3):
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-            out, took = r.stdout.rsplit("\n", 2)[:2]
-            assert out == "（14930352 と 14930352 と 14930352 と 14930352）", r.stderr
-            times.append(float(took))
-        return min(times)
+    def once(cmd: list) -> float:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        out, took = r.stdout.rsplit("\n", 2)[:2]
+        assert out == "（14930352 と 14930352 と 14930352 と 14930352）", r.stderr
+        return float(took)
 
-    seq = best(SPEED.replace("を フィボナッチにすること で MAPして", "の それぞれ を フィボナッチにして"), tmp_path / "seq")
-    par = best(SPEED.replace("MAPして", "並列写像して"), tmp_path / "par")
-    assert par < seq * 0.75, (seq, par)
+    seq_cmd = build(SPEED.replace("を フィボナッチにすること で MAPして", "の それぞれ を フィボナッチにして"), tmp_path / "seq", "binary")
+    par_cmd = build(SPEED.replace("MAPして", "並列写像して"), tmp_path / "par", "binary")
+    # ほかの試験と同じ機械で並べて流すので、空いているコアの数は時によって変わる。
+    # 2つを交互に動かし、それぞれ一番速かった回で比べる(片方だけが混んだ時に当たらないように)
+    seq, par = [], []
+    for _ in range(5):
+        seq.append(once(seq_cmd))
+        par.append(once(par_cmd))
+    assert min(par) < min(seq) * 0.75, (seq, par)
 
 
 def test_葉の関数には安全点を置かない():

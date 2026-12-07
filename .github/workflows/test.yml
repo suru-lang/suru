@@ -4,7 +4,7 @@
 #   3. Windows(MSYS2 UCRT64): 共有ライブラリ(.dll)の試験(#208 段階5)
 #   4. コードの点検: Python は ruff、Go は staticcheck(#298)
 # lib/ の する で書いた試験(suru --試験 lib/)は、言語の仕様が落ち着くまで CI では流しません(#230)
-# pytest は pytest-xdist で CPU の数だけ並べて流します(#230)
+# pytest は3台の実行機に分け(tests/conftest.py の SURU_TEST_SHARD、#298)、それぞれ pytest-xdist で CPU の数だけ並べて流します(#230)
 # PR では、変わったファイルを見て要るものだけ流します(#230)。main への push では全部流します
 #   - 文書だけ(docs/・*.md)の変更: 文書の試験(test_readme・test_ai_guide・test_doc)だけ
 #   - Windows のジョブ: コンパイラ・実行時・lib/ など、共有ライブラリに関わるファイルが変わったときだけ
@@ -120,11 +120,16 @@ jobs:
           "$(go env GOPATH)/bin/staticcheck" ./...
 
   python:
-    name: Python 版
+    name: Python 版 (${{ matrix.shard }}/3)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # 試験のファイルを、かかる時間(tests/shard_weights.json)がそろうように3つに分ける
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -147,6 +152,7 @@ jobs:
           # Go 版の suruc は1回だけ作り、全部のワーカーで使う(tests/helpers.py の go_suruc、#298)
           go build -o "$RUNNER_TEMP/suruc" ./cmd/suruc
           export SURU_TEST_SURUC="$RUNNER_TEMP/suruc"
+          export SURU_TEST_SHARD="${{ matrix.shard }}/3"
           # CPU の数だけ並べて流す。同じファイルの試験は同じワーカーで流し、作ったバイナリ(suruc など)を使い回す。止まったままの試験があれば、名前とスタックを出して止める
           python3 -m pytest -n auto --dist loadfile --timeout=600 --durations=20 tests/
 

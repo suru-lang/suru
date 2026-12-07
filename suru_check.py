@@ -2133,6 +2133,7 @@ def _check_parts(name: str, args: dict, allowed: dict, line: Any, c: Checker) ->
 
 
 def builtin(name: str, parts: dict):
+    BUILTIN_PARTS[name] = parts
     def deco(fn):
         def typer(c: Checker, args: dict, line: Any) -> Any:
             _check_parts(name, args, parts, line, c)
@@ -2145,6 +2146,7 @@ def builtin(name: str, parts: dict):
 
 
 BUILTIN_CALLS: dict = {}
+BUILTIN_PARTS: dict = {}  # 名前 → {助詞: 必須か}(試験で実装と表が合っているかを見る、#298)
 
 
 @builtin("表示する", {WO: True})
@@ -2317,9 +2319,11 @@ BUILTIN_FUNS["挿入する"] = _cons_fun
 
 PRIM_CALLS: dict = {}
 PRIM_FUNS: dict = {}
+PRIM_PARTS: dict = {}  # 名前 → {助詞: 必須か}
 
 
 def prim(name: str, parts: dict, fun: Any):
+    PRIM_PARTS[name] = parts
     def deco(fn):
         def typer(c: Checker, args: dict, line: Any) -> Any:
             _check_parts(name, args, parts, line, c)
