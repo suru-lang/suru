@@ -10,6 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import suru  # noqa: E402
+import suru_lang.cli  # noqa: E402
 
 DEEP = ("数 を 非末尾和する は 数\n0 を 非末尾和する とは 0\n"
         "n を 非末尾和する とは n + （n - 1 を 非末尾和する）\n（100000 を 非末尾和する） を 表示する\n")
@@ -28,7 +29,7 @@ def _run_endless(tmp_path, monkeypatch, capsys, *flags):
     # 上限を小さくして、止まったときの知らせ方を確かめる
     path = tmp_path / "無限.suru"
     path.write_text(ENDLESS, encoding="utf-8")
-    monkeypatch.setattr(suru, "RECURSION_LIMIT", 3000)
+    monkeypatch.setattr(suru_lang.cli, "RECURSION_LIMIT", 3000)
     saved = sys.getrecursionlimit()
     try:
         code = suru.main(["suru", *flags, str(path)])

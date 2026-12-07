@@ -35,11 +35,11 @@ Issues = "https://github.com/suru-lang/suru/issues"
 suru = "suru:cli"
 
 [tool.hatch.version]
-path = "suru.py"
+path = "suru_lang/__init__.py"
 
-# 3つのモジュールはそのまま site-packages に置き、lib/ と runtime/ は suru_data/ の中に入れる
+# 3つのモジュールと suru_lang/ はそのまま site-packages に置き、lib/ と runtime/ は suru_data/ の中に入れる
 [tool.hatch.build.targets.wheel]
-only-include = ["suru.py", "suru_check.py", "suru_compile.py"]
+only-include = ["suru.py", "suru_check.py", "suru_compile.py", "suru_lang"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "lib" = "suru_data/lib"
@@ -47,7 +47,7 @@ only-include = ["suru.py", "suru_check.py", "suru_compile.py"]
 "docs/AIの手引き.md" = "suru_data/docs/AIの手引き.md"
 
 [tool.hatch.build.targets.sdist]
-include = ["suru.py", "suru_check.py", "suru_compile.py", "lib/", "runtime/", "docs/AIの手引き.md", "examples/", "tests/", "README.md", "README_jp.md", "LICENSE"]
+include = ["suru.py", "suru_check.py", "suru_compile.py", "suru_lang/", "lib/", "runtime/", "docs/AIの手引き.md", "examples/", "tests/", "README.md", "README_jp.md", "LICENSE"]
 
 # Python の静的な点検(ruff、#298)。F は pyflakes(使っていない import・定義のない名前など)、E9 は構文の誤り
 [tool.ruff]

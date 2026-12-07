@@ -32,8 +32,8 @@ class Suru < Formula
     system "go", "build", *std_go_args(output: bin/"suru-ls", ldflags:), "./cmd/suru-ls"
     system "go", "build", *std_go_args(output: bin/"kumu", ldflags:), "./cmd/kumu"
 
-    # Python 版はリポジトリと同じ並び(suru.py の隣に lib/ と runtime/)で libexec に置く
-    libexec.install "suru.py", "suru_check.py", "suru_compile.py", "lib", "runtime"
+    # Python 版はリポジトリと同じ並び(suru.py の隣に suru_lang/・lib/・runtime/)で libexec に置く
+    libexec.install "suru.py", "suru_lang", "suru_check.py", "suru_compile.py", "lib", "runtime"
     (libexec/"docs").install "docs/AIの手引き.md"  # suru --手引き で出す
     python = Formula["python@3.13"].opt_bin/"python3.13"
     (bin/"suru").write <<~SH

@@ -7,7 +7,7 @@
 #   5. Homebrew の tap(リポジトリの持ち主の homebrew-suru)の formula を新しくする
 # 持ち主やリポジトリの名前はここに書かず、GitHub から受け取ります(organization に移しても直さなくてよい)。
 # 手で動かす(workflow_dispatch)ときは、ふだんは 1 と 2 だけを行い、何も公開しません。
-# 「公開する」に印を付けて main で動かすと、suru.py の版でタグ v版 を作って 3〜5 まで行います
+# 「公開する」に印を付けて main で動かすと、suru_lang/__init__.py の版でタグ v版 を作って 3〜5 まで行います
 # (スマホの GitHub からでも公開できるように)。
 # 準備と手順は docs/リリース.md にあります。
 name: リリース
@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "公開する(main のときだけ。suru.py の版でタグを作る)"
+        description: "公開する(main のときだけ。suru_lang/__init__.py の版でタグを作る)"
         type: boolean
         default: false
 
@@ -50,7 +50,7 @@ jobs:
             tag="$GITHUB_REF_NAME"
             publish=true
           else
-            tag="v$(python3 -c 'import re;print(re.search(r"__version__ = \"(.+?)\"", open("suru.py", encoding="utf-8").read()).group(1))')"
+            tag="v$(python3 -c 'import re;print(re.search(r"__version__ = \"(.+?)\"", open("suru_lang/__init__.py", encoding="utf-8").read()).group(1))')"
             publish=false
             if [ "$PUBLISH" = true ]; then
               if [ "$GITHUB_REF" != refs/heads/main ]; then
@@ -58,7 +58,7 @@ jobs:
                 exit 1
               fi
               if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
-                echo "タグ $tag はもうあります。suru.py と Go 版の版を上げてから動かしてください"
+                echo "タグ $tag はもうあります。suru_lang/__init__.py と Go 版の版を上げてから動かしてください"
                 exit 1
               fi
               publish=true

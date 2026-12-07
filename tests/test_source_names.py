@@ -11,7 +11,8 @@ import pathlib
 import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SOURCES = ["suru.py", "suru_check.py", "suru_compile.py"]
+SOURCES = ["suru.py", "suru_check.py", "suru_compile.py"] + sorted(
+    p.relative_to(ROOT).as_posix() for p in (ROOT / "suru_lang").rglob("*.py"))
 
 
 def defined_twice(body: list, where: str) -> list[str]:
