@@ -542,6 +542,9 @@ var primCalls = map[string]typer{}
 var primFuns = map[string]func() Type{}
 var primNames []string
 
+// primParts は標準ライブラリの組み込みの助詞(試験で実行時の表と比べる、#298)
+var primParts = map[string][]partReq{}
+
 // bindPrim は「ポート を アドレス に 待受開始する」(「に」は省ける)
 func bindPrim(name string) {
 	prim(name, []partReq{req(WO), opt("に")}, func() Type {
@@ -556,6 +559,7 @@ func bindPrim(name string) {
 }
 
 func prim(name string, parts []partReq, fun func() Type, fn typer) {
+	primParts[name] = parts
 	primCalls[name] = func(c *Checker, a typedArgs, line Pos) Type {
 		checkParts(name, a, parts, line, c)
 		return fn(c, a, line)
