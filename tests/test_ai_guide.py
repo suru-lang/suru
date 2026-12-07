@@ -51,8 +51,8 @@ def test_suru_の手引きは_docs_と同じ():
 
 
 @pytest.mark.skipif(not shutil.which("go"), reason="go がない")
-def test_suruc_の手引きは埋め込んだ_docs_と同じ():
-    r = subprocess.run(["go", "run", "./cmd/suruc", "--手引き"], cwd=ROOT, capture_output=True, timeout=300)
+def test_suruc_の手引きは埋め込んだ_docs_と同じ(suruc):
+    r = subprocess.run([str(suruc), "--手引き"], cwd=ROOT, capture_output=True, timeout=300)
     assert r.returncode == 0, r.stderr.decode()
     assert r.stdout.decode("utf-8") == GUIDE.read_text(encoding="utf-8")
 

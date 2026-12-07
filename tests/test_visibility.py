@@ -1,7 +1,6 @@
 """「… は 非公開とする」「… は 公開とする」のテスト(インタプリタ・型の検査・Python 版と Go 版のコンパイラ)"""
 
 import pathlib
-import shutil
 import subprocess
 import sys
 
@@ -11,6 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import suru_compile  # noqa: E402
+from helpers import go_suruc  # noqa: E402
 
 PART = """数 を 二倍する は 数
 x を 二倍する とは x を 補助する
@@ -44,13 +44,8 @@ x を 補助する とは x - 1
 
 
 def suruc() -> str | None:
-    go = shutil.which("go")
-    if go is None:
-        return None
-    out = pathlib.Path(__file__).parent / ".." / "build"
-    exe = (out / "suruc_test").resolve()
-    subprocess.run([go, "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
-    return str(exe)
+    exe = go_suruc()
+    return str(exe) if exe else None
 
 
 def write(d: pathlib.Path, files: dict) -> pathlib.Path:

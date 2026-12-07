@@ -3,7 +3,6 @@
 
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
 
@@ -122,15 +121,11 @@ def test_自分自身しかなければエラー(tmp_path):
     assert "「自分.suru」を読み込むと、自分自身を読み込むことになります" in r.stderr
 
 
-def test_試験の同じ名前のファイル_Go版(tmp_path):
-    if shutil.which("go") is None:
-        pytest.skip("go がない")
+def test_試験の同じ名前のファイル_Go版(tmp_path, suruc):
     root = _project(tmp_path)
-    exe = tmp_path / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
-    r = subprocess.run([str(exe), str(root / "試験" / "会話帳.suru"), "-o", str(tmp_path / "a")], capture_output=True, text=True)
+    r = subprocess.run([str(suruc), str(root / "試験" / "会話帳.suru"), "-o", str(tmp_path / "a")], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert subprocess.run([str(tmp_path / "a")], capture_output=True, text=True).stdout == "6\n"
     (tmp_path / "自分.suru").write_text("「自分」 を 読み込む\n", encoding="utf-8")
-    r = subprocess.run([str(exe), str(tmp_path / "自分.suru"), "-o", str(tmp_path / "b")], capture_output=True, text=True)
+    r = subprocess.run([str(suruc), str(tmp_path / "自分.suru"), "-o", str(tmp_path / "b")], capture_output=True, text=True)
     assert "「自分.suru」を読み込むと、自分自身を読み込むことになります" in r.stderr

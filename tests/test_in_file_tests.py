@@ -1,7 +1,6 @@
 """同じファイルの試験と例(#193): 「以下は「二倍」の試験です … 以上です」と「例えば … は … です」、suru --試験"""
 
 import pathlib
-import shutil
 import subprocess
 import sys
 
@@ -44,14 +43,12 @@ def _suru(*args: str, cwd: pathlib.Path) -> subprocess.CompletedProcess:
 
 
 @pytest.fixture(scope="module")
-def suruc(tmp_path_factory):
+def suruc(suruc):
     import suru_compile
 
-    if shutil.which("go") is None or suru_compile.find_cc() is None:
-        pytest.skip("go か clang がありません")
-    exe = tmp_path_factory.mktemp("go") / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
-    return exe
+    if suru_compile.find_cc() is None:
+        pytest.skip("clang がありません")
+    return suruc
 
 
 @pytest.fixture(params=["suru", "suruc"])

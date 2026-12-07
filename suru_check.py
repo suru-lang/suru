@@ -27,8 +27,8 @@ from typing import Any
 from suru import (
     BinOp, Block, Call, Chain, Construct, Define, Do, Each, Field, If, KW_KATSU, KW_MATAHA, Lambda,
     ListLit, Match, NamedConstruct, Neg, Not, Num, ParseContext, PBind, PCtor, PNamed, Prop, PSeq,
-    PValue, Ref, RESULT, Run, Sequel, Str, SuruError, module_error, TraitDecl, TraitImpl, TypeDef, Update, Var, WO,
-    HOLE, TO_STRING, MAP, TypeSig, TypeVarName, TypeFun, TypeName, Import, Module, MODULE_SEP, SOURCE_SUFFIX, _where, BIND, UNIT, SHOWABLE, MAPPABLE, MONAD, SURU, TOP_LEVEL_ONLY, is_predicate,
+    PValue, Ref, RESULT, Run, Sequel, Str, SuruError, module_error, TraitDecl, TraitImpl, Update, Var, WO,
+    HOLE, TO_STRING, MAP, TypeSig, TypeVarName, TypeFun, TypeName, Import, Module, MODULE_SEP, BIND, UNIT, SHOWABLE, MAPPABLE, MONAD, SURU, TOP_LEVEL_ONLY, is_predicate,
     parse_program, collect_runs, _run_key, LIB_PRIMITIVES, GA, UNWRAP_TYPES, _call_name, TUPLE_TYPE, PRELUDE_PATH, short_type_name,
 )
 
@@ -2274,7 +2274,7 @@ def _t_to_string(c, a, line):
 
 
 @builtin(BIND, {WO: True, "で": True})
-def _t_bind(c, a, line):
+def _t_chain(c, a, line):
     elem = TVar()
     c.monad_elem(a[WO], elem, c.env)
     k = c.apply(a["で"], [elem], line, "「連鎖する」の「で」")
@@ -2528,7 +2528,7 @@ def _t_finally(c, a, line):
 
 
 # 通信(「通信」の組み込み)。待受口と接続は番号
-def _t_bind(name: str):
+def _t_listen(name: str):
     """「ポート を アドレス に 待受開始する」(「に」は省ける)"""
     @prim(name, {WO: True, "に": False}, lambda: TFun([(WO, NUM)], act(NUM)))
     def fn(c, a, line):
@@ -2538,7 +2538,7 @@ def _t_bind(name: str):
         return act(NUM)
 
 
-_t_bind("待受開始する")
+_t_listen("待受開始する")
 _simple("接続受付する", [("から", NUM)], act(NUM))
 _simple("接続する", [("に", STR), ("で", NUM)], act(NUM))
 _simple("期限付き接続する", [("に", STR), ("で", NUM), (WO, NUM)], act(NUM))
@@ -2549,7 +2549,7 @@ _simple("送信する", [(WO, STR), ("へ", NUM)], act(NUM))
 _simple("バイト列送信する", [(WO, BYTES), ("へ", NUM)], act(NUM))
 _simple("切断する", [(WO, NUM)], act(NUM))
 _simple("待機時間設定する", [(WO, NUM), ("で", NUM)], act(NUM))
-_t_bind("UDP開始する")
+_t_listen("UDP開始する")
 _simple("ポート取得する", [(WO, NUM)], act(NUM))
 _simple("記述子取得する", [(WO, NUM)], act(NUM))
 _simple("相手アドレス取得する", [(WO, NUM)], act(STR))

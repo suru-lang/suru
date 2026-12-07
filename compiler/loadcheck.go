@@ -143,7 +143,6 @@ type loader struct {
 	traits map[string][]traitMethodInfo
 	impls  map[[2]string]bool
 	loaded map[string]map[string]bool
-	order  map[string][]string // env ごとの名前の順(読み込んだファイルの名前を写すため)
 }
 
 type env struct {

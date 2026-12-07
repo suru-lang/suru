@@ -3,6 +3,7 @@
 import pathlib
 import shutil
 import socket
+import threading
 
 # HTTP のテストで使うサーバーのライブラリ。suru-lang/http の HTTP.suru の写しです(本体の標準ライブラリではありません)。
 # 通信・スレッド・GC・試行する を、本物の使い方で確かめるために置いています。
@@ -84,10 +85,8 @@ CLIENT = """「標準」 を 読み込んで 使う
 """
 
 
-def answer_once(port: int) -> "threading.Thread":
+def answer_once(port: int) -> threading.Thread:
     """1回だけ答えるサーバーを別スレッドで始める(受け取った行を返し、2行目を足して閉じる)"""
-    import threading
-
     s = socket.socket()
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.bind(("127.0.0.1", port))

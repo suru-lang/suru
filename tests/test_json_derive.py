@@ -88,12 +88,10 @@ def test_コンパイルしても同じ(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("go") is None or shutil.which("clang") is None, reason="go か clang がありません")
-def test_Go版も同じIR(tmp_path):
+def test_Go版も同じIR(tmp_path, suruc):
     from test_go_compiler import compare
 
-    exe = tmp_path / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
-    compare(_write(tmp_path, PROGRAM), exe, tmp_path)
+    compare(_write(tmp_path, PROGRAM), suruc, tmp_path)
 
 
 # かっこで型を後ろに書いた組からも同じものを導出する(#242)
@@ -121,9 +119,7 @@ def test_かっこで型を書いた組からも導出する(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("go") is None or shutil.which("clang") is None, reason="go か clang がありません")
-def test_かっこで型を書いた組もGo版で同じIR(tmp_path):
+def test_かっこで型を書いた組もGo版で同じIR(tmp_path, suruc):
     from test_go_compiler import compare
 
-    exe = tmp_path / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
-    compare(_write(tmp_path, PAREN_PROGRAM), exe, tmp_path)
+    compare(_write(tmp_path, PAREN_PROGRAM), suruc, tmp_path)

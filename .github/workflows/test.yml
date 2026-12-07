@@ -2,6 +2,7 @@
 #   1. Go 版: go vet と go test
 #   2. Python 版: pytest(全部)。Go 版と同じ IR とエラーを出すかも、ここで確かめます
 #   3. Windows(MSYS2 UCRT64): 共有ライブラリ(.dll)の試験(#208 段階5)
+#   4. コードの点検: Python は ruff、Go は staticcheck(#298)
 # lib/ の する で書いた試験(suru --試験 lib/)は、言語の仕様が落ち着くまで CI では流しません(#230)
 # pytest は pytest-xdist で CPU の数だけ並べて流します(#230)
 # PR では、変わったファイルを見て要るものだけ流します(#230)。main への push では全部流します
@@ -98,6 +99,26 @@ jobs:
           go vet ./...
           go test ./...
 
+  lint:
+    name: コードの点検
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      # 設定は pyproject.toml の [tool.ruff] と staticcheck.conf。版は決めておく(新しい版で検査が増えて急に落ちないように)
+      - run: |
+          pip install ruff==0.16.9
+          ruff check .
+          go install honnef.co/go/tools/cmd/staticcheck@2025.1.1
+          "$(go env GOPATH)/bin/staticcheck" ./...
+
   python:
     name: Python 版
     needs: changes
@@ -123,6 +144,9 @@ jobs:
       - name: pytest
         run: |
           pip install pytest pytest-timeout pytest-xdist
+          # Go 版の suruc は1回だけ作り、全部のワーカーで使う(tests/helpers.py の go_suruc、#298)
+          go build -o "$RUNNER_TEMP/suruc" ./cmd/suruc
+          export SURU_TEST_SURUC="$RUNNER_TEMP/suruc"
           # CPU の数だけ並べて流す。同じファイルの試験は同じワーカーで流し、作ったバイナリ(suruc など)を使い回す。止まったままの試験があれば、名前とスタックを出して止める
           python3 -m pytest -n auto --dist loadfile --timeout=600 --durations=20 tests/
 

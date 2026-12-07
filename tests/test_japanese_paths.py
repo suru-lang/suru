@@ -54,15 +54,6 @@ PROGRAM = """「ファイル」 を 読み込む
 WANT = "真\nあいう\n真\n真\n真\n（「引数あ」 と 「い」）\n値です\na\nb\n\n偽\n"
 
 
-@pytest.fixture(scope="module")
-def suruc(tmp_path_factory):
-    if not shutil.which("go"):
-        pytest.skip("go がない")
-    out = tmp_path_factory.mktemp("go") / f"suruc{EXE}"
-    subprocess.run(["go", "build", "-o", str(out), "./cmd/suruc"], cwd=ROOT, check=True)
-    return out
-
-
 def _ll(kind, suruc_path, src, ll, env=None):
     """kind(「Python」か「Go」)のコンパイラで IR を作る"""
     if kind == "Python":

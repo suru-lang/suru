@@ -84,9 +84,7 @@ def test_読み込んだファイルの_C構造体を入れ子にできる(tmp_p
 
 
 @pytest.mark.skipif(shutil.which("go") is None, reason="go がありません")
-def test_Go版も同じ(tmp_path):
-    suruc = tmp_path / "suruc"
-    subprocess.run(["go", "build", "-o", str(suruc), "./cmd/suruc"], cwd=ROOT, check=True)
+def test_Go版も同じ(tmp_path, suruc):
     prog = tmp_path / "例.suru"
     prog.write_text(USE, encoding="utf-8")
     r = subprocess.run([str(suruc), "--検査", str(prog)], capture_output=True, text=True)

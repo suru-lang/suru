@@ -158,9 +158,8 @@ def test_点検の知らせ(files):
 
 
 @pytest.mark.skipif(shutil.which("go") is None, reason="go がありません")
-def test_Go版も同じJSON(files, tmp_path_factory):
-    exe = tmp_path_factory.mktemp("go") / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
+def test_Go版も同じJSON(files, suruc):
+    exe = suruc
     for name in ["型.suru", "構文.suru", "使う.suru", "良い.suru", "多い.suru", "直し.suru"]:
         py = run(SURU + ["--検査", "--json", name], files)
         go = run([str(exe), "--検査", "--json", name], files)

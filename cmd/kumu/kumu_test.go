@@ -115,12 +115,12 @@ func TestBuildAndRun(t *testing.T) {
 	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	dir := t.TempDir()
-	k, out, errb := newKumu(dir)
+	k, _, errb := newKumu(dir)
 	if rc := k.run([]string{"新規", "挨拶"}); rc != 0 {
 		t.Fatal(errb)
 	}
 	root := filepath.Join(dir, "挨拶")
-	k, out, errb = newKumu(root)
+	k, out, errb := newKumu(root)
 	if rc := k.run([]string{"実行", "-O0"}); rc != 0 || out.String() != "こんにちは\n" {
 		t.Fatalf("実行: rc=%d 出力=%q エラー=%s", rc, out, errb)
 	}

@@ -80,12 +80,12 @@ func TestDependencies(t *testing.T) {
 	})
 	gitRepo(t, show, "v0.3.0", map[string]string{"説明.txt": "0.3.0\n"})
 
-	k, out, errb := newKumu(w)
+	k, _, errb := newKumu(w)
 	if rc := k.run([]string{"新規", "アプリ"}); rc != 0 {
 		t.Fatal(errb)
 	}
 	app := filepath.Join(w, "アプリ")
-	k, out, errb = newKumu(app)
+	k, out, errb := newKumu(app)
 	// 版を書かなければ一番新しいタグ
 	if rc := k.run([]string{"追加", "file://" + calc, "file://" + show + "@0.3.0"}); rc != 0 {
 		t.Fatalf("追加: %s", errb)

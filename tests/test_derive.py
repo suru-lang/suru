@@ -145,13 +145,6 @@ def test_点検は導出の関数を使った読み込みを使ったとみな�
 needs_go = pytest.mark.skipif(shutil.which("go") is None or shutil.which("clang") is None, reason="go か clang がありません")
 
 
-@pytest.fixture(scope="module")
-def suruc(tmp_path_factory):
-    exe = tmp_path_factory.mktemp("go") / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
-    return exe
-
-
 GO_PROGRAMS = [
     MAIN,
     "「写」 を 読み込む\n関 とは f は （数 を 受け取って 数 を 返すこと） で g は （数 の リスト） の リスト で h は 甲 の 組\n"

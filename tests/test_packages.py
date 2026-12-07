@@ -11,7 +11,6 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import suru  # noqa: E402
 
 
 def make_project(tmp: pathlib.Path, home: pathlib.Path) -> pathlib.Path:
@@ -90,12 +89,9 @@ def test_組lockがなければ依存はない(project):
     assert "ファイル「計算.suru」が見つかりません" in r.stdout + r.stderr
 
 
-def test_Go版のコンパイラも同じに探す(project, tmp_path):
-    if shutil.which("go") is None:
-        pytest.skip("go がない")
+def test_Go版のコンパイラも同じに探す(project, tmp_path, suruc):
     app, _ = project
-    exe = tmp_path / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
+    exe = suruc
     r = subprocess.run([str(exe), "--ll", str(app / "本体.suru"), "-o", str(tmp_path / "a.ll")], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     import suru_compile
