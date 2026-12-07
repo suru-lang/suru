@@ -1,6 +1,6 @@
 package compiler
 
-// 外部の関数を1行で書く(#173)・外部の関数のまとまり(#174)。suru.py の expand_externs と同じ。
+// 外部の関数を1行で書く(#173)・外部の関数のまとまり(#174)。suru_lang/externs.py の expand_externs と同じ。
 // 字下げの木にする前に、型の宣言の行と定義の行の2行(今までの書き方)に直す
 
 import "fmt"

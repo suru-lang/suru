@@ -12,7 +12,7 @@ import (
 // C構造体を値で渡す・返す外部の関数(#241)。呼び出しの決まり(ABI)は OS と CPU ごとに違うので、IR では割り振らず、
 // 関数ごとに小さな C の中継(suru_cs_…)を書いて、プログラムと同じ clang でコンパイルする。中継は する の値(V)を受け取り、
 // C構造体にして C の関数を呼び、値を する の値にして返す。中継の C のソースは IR の頭の「; suru-cshim: 」の行に入れ、
-// ビルドするときに取り出す(CShimSource)。suru_compile.py の CShim と同じものを書く
+// ビルドするときに取り出す(CShimSource)。suru_lang/compile.py の CShim と同じものを書く
 
 // CShimMark は IR の中の、C の中継のソースの1行の印
 const CShimMark = "; suru-cshim: "

@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// --- 型(suru_check.py の「型」と同じ) ---
+// --- 型(suru_lang/check.py の「型」と同じ) ---
 
 type Type interface{ isType() }
 
@@ -32,7 +32,7 @@ type TParam struct {
 }
 
 // TFun: 関数。Real は助詞が本物(定義・無名関数・部分適用・型の宣言のもの。組み込みの型の「を」の仮置きではない)。
-// Strict は受け取った関数を助詞を付けて呼ぶところがある(助詞もそろえる。#104)。suru_check.py の TFun と同じ
+// Strict は受け取った関数を助詞を付けて呼ぶところがある(助詞もそろえる。#104)。suru_lang/check.py の TFun と同じ
 type TFun struct {
 	Params []TParam
 	Result Type
@@ -592,7 +592,7 @@ func appendFree(out []*TVar, v any) []*TVar {
 	return out
 }
 
-// freeVars は環境の中の(多相でない)型変数(suru_check.py の TEnv.free_vars と同じ結果)
+// freeVars は環境の中の(多相でない)型変数(suru_lang/check.py の TEnv.free_vars と同じ結果)
 func (e *TEnv) freeVars() *varSet {
 	out := newVarSet()
 	for x := e; x != nil; x = x.parent {

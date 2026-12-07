@@ -12,7 +12,7 @@ const treeSrc = "木 とは 値 と 左 と 右 の 節 か 葉\n" +
 	"t を 合計する とは もし t が\n  v と l と r の 節 ならば v + （l を 合計する） + （r を 合計する）\n  葉 ならば 0\n"
 
 // 自分自身を中に持つフィールドを見つけても、「値」に木を入れた木(木 の 木)の 値 は自分自身を中に持つことにはしない
-// (suru_check.py の test_自分自身を中に持つフィールドと入れ子の同じ型 と同じ)
+// (tests/test_check.py の test_自分自身を中に持つフィールドと入れ子の同じ型 と同じ)
 func TestRecursiveFieldAndNestedSameType(t *testing.T) {
 	src := treeSrc + "t とは 1 と 葉 と 葉 の 節\n（t と 葉 と 葉 の 節）\n（（「a」 と 葉 と 葉 の 節） と 葉 と 葉 の 節）\n（1 と t と 葉 の 節） を 合計する\n"
 	if _, err := CompileSource(src, ".", "木.suru", true); err != nil {

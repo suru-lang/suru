@@ -19,7 +19,7 @@ type TestCase struct {
 	Number int
 }
 
-// testLabel は試験の表示の名前(suru.py の test_label と同じ)
+// testLabel は試験の表示の名前(suru_lang/cli.py の test_label と同じ)
 func testLabel(d *Define) string {
 	if d.Example != nil {
 		return fmt.Sprintf("%s(%d行)", d.Test, d.Line.Line)

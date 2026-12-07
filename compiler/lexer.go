@@ -16,7 +16,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// --- 字句解析(suru.py の「字句解析」と同じ) ---
+// --- 字句解析(suru_lang/lexer.py の「字句解析」と同じ) ---
 
 const (
 	KwTo          = "と"
@@ -1199,7 +1199,7 @@ var (
 const quasiSuffix = "展開する" // 【道】の展開の関数は「道展開する」
 const quasiMaxDepth = 20   // 展開したコードの中の準クォートを展開する深さの上限
 
-// 空白は半角・全角の空白とタブ(suru.py と同じ)
+// 空白は半角・全角の空白とタブ(Python 版と同じ)
 var (
 	quasiTop  = regexp.MustCompile(`^以下[ \t　]*は[ \t　]*【([^【】 \t　]+)】[ \t　]*(?:です)?[ \t　]*。?[ \t　]*(?:#.*)?$`)
 	quasiExpr = regexp.MustCompile(`^(.*?[^ \t　])[ \t　]*とは[ \t　]*以下[ \t　]*の[ \t　]*【([^【】 \t　]+)】[ \t　]*(?:です)?[ \t　]*。?[ \t　]*(?:#.*)?$`)

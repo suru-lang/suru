@@ -5,7 +5,7 @@ package compiler
 
 import "reflect"
 
-// 手順の文の「もし」の枝に「した 結果」があれば、そこで手順を分ける(suru.py の split_branch_runs と同じ)
+// 手順の文の「もし」の枝に「した 結果」があれば、そこで手順を分ける(suru_lang/interp.py の split_branch_runs と同じ)
 
 // hasRun は、手順の文として行うところ(条件分岐の枝も含む。無名関数・手順・関数の定義の中は除く)に「した 結果」があるか
 func hasRun(node Node) bool {

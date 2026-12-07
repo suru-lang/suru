@@ -3,7 +3,7 @@
 
 package compiler
 
-// --- 構文木(suru.py の「構文木」と同じ) ---
+// --- 構文木(suru_lang/nodes.py の「構文木」と同じ) ---
 
 // Node は構文木の節。Children はフィールドの順(Python の dataclass の順)の子
 type Node interface {
