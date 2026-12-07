@@ -529,9 +529,9 @@ n が 偶数である とは n % 2 が 0 です
 
 ### 配布
 
-1. **pip で入れられる。** `pip install .`(または GitHub の URL)で `suru` コマンドが入ります。中身は `suru.py`・`suru_check.py`・`suru_compile.py` の3つのモジュールと、`suru_data/` に入れた `lib/` と `runtime/` です。リポジトリのまま `python3 suru.py` で動かす使い方も変わりません(`data_path` が、隣の `lib/` か `suru_data/lib/` を探します)。版は `suru.py` の `__version__` に書きます。パッケージ作りは hatchling(`python -m build` で wheel と sdist)。
+1. **pip で入れられる。** `pip install .`(または GitHub の URL)で `suru` コマンドが入ります。中身はパッケージ `suru_lang/`(インタプリタ、型検査の `suru_lang/check.py`、コンパイラの `suru_lang/compile.py`)と、今までの名前で使えるようにする薄い入口の `suru.py`・`suru_check.py`・`suru_compile.py`、`suru_data/` に入れた `lib/` と `runtime/` です。リポジトリのまま `python3 suru.py` で動かす使い方も変わりません(`data_path` が、隣の `lib/` か `suru_data/lib/` を探します)。版は `suru_lang/__init__.py` の `__version__` に書きます。パッケージ作りは hatchling(`python -m build` で wheel と sdist)。
 
-2. **ライセンスは2つに分ける。** インタプリタ・型検査・コンパイラ(`suru.py`・`suru_check.py`・`suru_compile.py`)は GPL-3.0-or-later(`LICENSE`)です。実行時ライブラリ(`runtime/`)と標準ライブラリ(`lib/`)は MIT(`runtime/LICENSE`・`lib/LICENSE`)です。この2つはコンパイルしたプログラムや する のプログラムに一緒に入るので、MIT にして、作ったプログラムに GPL が及ばないようにしています。
+2. **ライセンスは2つに分ける。** インタプリタ・型検査・コンパイラ(`suru_lang/`・`suru.py`・`suru_check.py`・`suru_compile.py`)は GPL-3.0-or-later(`LICENSE`)です。実行時ライブラリ(`runtime/`)と標準ライブラリ(`lib/`)は MIT(`runtime/LICENSE`・`lib/LICENSE`)です。この2つはコンパイルしたプログラムや する のプログラムに一緒に入るので、MIT にして、作ったプログラムに GPL が及ばないようにしています。
 
 ### Go 版のコンパイラ
 
@@ -2031,10 +2031,10 @@ a に b を 十進加算して 表示する                                # 0.3
 
 ## ライセンス
 
-- 本体(`suru.py`・`suru_check.py`・`suru_compile.py`、Go 版の `compiler/`・`cmd/`): [GPL-3.0-or-later](LICENSE)
+- 本体(`suru_lang/`・`suru.py`・`suru_check.py`・`suru_compile.py`、Go 版の `compiler/`・`cmd/`): [GPL-3.0-or-later](LICENSE)
 - 実行時ライブラリ(`runtime/`)と標準ライブラリ(`lib/`): [MIT](runtime/LICENSE)
 
-自分で書いた する のプログラムと、`suru --翻訳` で作った LLVM IR・実行ファイルは、あなたのものです。好きなライセンスで配れます。コンパイラが出力に書き込む部分も GPL の対象にしない、という追加の許可を `suru_compile.py` と `compiler/compile.go` の先頭に書いています(中に入る実行時ライブラリと標準ライブラリは MIT なので、その著作権表示を残すだけで足ります)。
+自分で書いた する のプログラムと、`suru --翻訳` で作った LLVM IR・実行ファイルは、あなたのものです。好きなライセンスで配れます。コンパイラが出力に書き込む部分も GPL の対象にしない、という追加の許可を `suru_lang/compile.py` と `compiler/compile.go` の先頭に書いています(中に入る実行時ライブラリと標準ライブラリは MIT なので、その著作権表示を残すだけで足ります)。
 
 ## 今後の候補
 

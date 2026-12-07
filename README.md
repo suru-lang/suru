@@ -535,9 +535,9 @@ If you define a function with the same name as a built-in, your definition is us
 
 ### Distribution
 
-1. **It can be installed with pip.** `pip install .` (or the GitHub URL) installs the `suru` command. It contains three modules, `suru.py`, `suru_check.py` and `suru_compile.py`, plus `lib/` and `runtime/` placed in `suru_data/`. Running `python3 suru.py` straight from the repository still works (`data_path` looks for `lib/` next to it or for `suru_data/lib/`). The version is written in `__version__` in `suru.py`. Packaging uses hatchling (`python -m build` makes the wheel and sdist).
+1. **It can be installed with pip.** `pip install .` (or the GitHub URL) installs the `suru` command. It contains the package `suru_lang/` (interpreter, type checker `suru_lang/check.py`, compiler `suru_lang/compile.py`), the thin entry files `suru.py`, `suru_check.py` and `suru_compile.py` that keep the old names working, plus `lib/` and `runtime/` placed in `suru_data/`. Running `python3 suru.py` straight from the repository still works (`data_path` looks for `lib/` next to it or for `suru_data/lib/`). The version is written in `__version__` in `suru_lang/__init__.py`. Packaging uses hatchling (`python -m build` makes the wheel and sdist).
 
-2. **The license is split in two.** The interpreter, type checker and compiler (`suru.py`, `suru_check.py`, `suru_compile.py`) are GPL-3.0-or-later (`LICENSE`). The runtime library (`runtime/`) and the standard library (`lib/`) are MIT (`runtime/LICENSE`, `lib/LICENSE`). These two end up inside compiled programs and Suru programs, so they are MIT to keep the GPL from reaching the programs you make.
+2. **The license is split in two.** The interpreter, type checker and compiler (`suru_lang/`, `suru.py`, `suru_check.py`, `suru_compile.py`) are GPL-3.0-or-later (`LICENSE`). The runtime library (`runtime/`) and the standard library (`lib/`) are MIT (`runtime/LICENSE`, `lib/LICENSE`). These two end up inside compiled programs and Suru programs, so they are MIT to keep the GPL from reaching the programs you make.
 
 ### The Go compiler
 
@@ -2037,10 +2037,10 @@ a に b を 十進加算して 表示する                                # 0.3
 
 ## License
 
-- The core (`suru.py`, `suru_check.py`, `suru_compile.py`, and the Go `compiler/` and `cmd/`): [GPL-3.0-or-later](LICENSE)
+- The core (`suru_lang/`, `suru.py`, `suru_check.py`, `suru_compile.py`, and the Go `compiler/` and `cmd/`): [GPL-3.0-or-later](LICENSE)
 - The runtime library (`runtime/`) and standard library (`lib/`): [MIT](runtime/LICENSE)
 
-The Suru programs you write, and the LLVM IR and executables made with `suru --翻訳`, are yours. You may distribute them under any license you like. An additional permission at the top of `suru_compile.py` and `compiler/compile.go` states that the parts the compiler writes into its output are not covered by the GPL either (the runtime library and standard library that go inside are MIT, so keeping their copyright notice is enough).
+The Suru programs you write, and the LLVM IR and executables made with `suru --翻訳`, are yours. You may distribute them under any license you like. An additional permission at the top of `suru_lang/compile.py` and `compiler/compile.go` states that the parts the compiler writes into its output are not covered by the GPL either (the runtime library and standard library that go inside are MIT, so keeping their copyright notice is enough).
 
 ## Future work
 
