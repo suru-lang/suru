@@ -58,7 +58,7 @@ jobs:
               *) code=true ;;
             esac
             case "$f" in
-              compiler/*|runtime/*|cmd/*|lib/*|embed.go|go.mod|go.sum|suru.py|suru_compile.py|suru_check.py|\
+              compiler/*|runtime/*|cmd/*|lib/*|embed.go|go.mod|go.sum|suru.py|suru_lang/*|suru_compile.py|suru_check.py|\
               tests/test_shared_lib.py|tests/test_c_struct_*.py|tests/test_japanese_paths.py|tests/test_file_info.py|examples/export.suru|examples/他の言語から/*|.github/workflows/test.yml)
                 windows=true ;;
             esac
@@ -144,7 +144,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/suru
-          key: suru-cache-${{ runner.os }}-${{ hashFiles('lib/**', 'runtime/**', 'suru.py', 'suru_compile.py') }}
+          key: suru-cache-${{ runner.os }}-${{ hashFiles('lib/**', 'runtime/**', 'suru.py', 'suru_lang/**', 'suru_compile.py') }}
           restore-keys: suru-cache-${{ runner.os }}-
       - name: pytest
         run: |

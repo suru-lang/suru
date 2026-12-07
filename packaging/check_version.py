@@ -3,7 +3,7 @@
 # Copyright (c) 2026 sugarsweetrobotics
 """リリースの版がそろっているかを調べる。
 
-    python3 packaging/check_version.py v0.1.0        # 本体(suru.py と Go 版の既定の版)
+    python3 packaging/check_version.py v0.1.0        # 本体(suru_lang/__init__.py と Go 版の既定の版)
     python3 packaging/check_version.py vscode-v0.4.0 # VS Code 拡張(package.json)
 
 タグの版と書いてある版が違えば、違うところを出して終了コード 1 で終わる。
@@ -33,7 +33,7 @@ def main(argv):
     elif tag.startswith("v"):
         want = tag[1:]
         places = {
-            "suru.py": found("suru.py", r'^__version__ = "([^"]+)"'),
+            "suru_lang/__init__.py": found("suru_lang/__init__.py", r'^__version__ = "([^"]+)"'),
             "cmd/suruc/main.go": found("cmd/suruc/main.go", r'^var version = "([^"]+)"'),
             "cmd/suru-ls/main.go": found("cmd/suru-ls/main.go", r'^var version = "([^"]+)"'),
             "cmd/kumu/main.go": found("cmd/kumu/main.go", r'^var version = "([^"]+)"'),

@@ -10,7 +10,7 @@ _here = os.path.dirname(os.path.abspath(__file__))
 _root = os.path.join(_here, "..")
 sys.path.insert(0, os.path.join(_root, "cmd", "kumu", "docs_template"))
 
-_m = re.search(r'__version__ = "([^"]+)"', open(os.path.join(_root, "suru.py"), encoding="utf-8").read())
+_m = re.search(r'__version__ = "([^"]+)"', open(os.path.join(_root, "suru_lang", "__init__.py"), encoding="utf-8").read())
 
 project = "する"
 copyright = "2026 sugarsweetrobotics"
