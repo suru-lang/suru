@@ -160,7 +160,7 @@ class Repl:
         """型を調べて、(式の文の id → 型, 新しい定義の型の宣言) を返す"""
         if not self.checking:
             return {}, []
-        from suru_check import session_types
+        from .check import session_types
 
         names = [s.name for s in program if isinstance(s, Define)]
         # 定義し直した名前は、前の定義を外して調べる(対話モードでは後の定義で置き換わる)
@@ -290,7 +290,7 @@ class Repl:
         if not self.checking:
             self.out("\n".join(self.defined))
             return
-        from suru_check import session_types
+        from .check import session_types
 
         try:
             _, sigs = session_types(list(self.kept), self.interp.ctx.copy(), [], self.defined)

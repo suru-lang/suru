@@ -49,7 +49,7 @@ def lint_binary() -> str | None:
     作れなければ None(インタプリタで動かす)"""
     import hashlib
 
-    import suru_compile
+    from . import compile as suru_compile
 
     cc = suru_compile.find_cc()
     if cc is None or os.environ.get("SURU_LINT_INTERP"):
@@ -256,7 +256,7 @@ def indent_text(s: str) -> str:
 
 def type_check(source: str, base_dir: str = ".", path: str = "", as_json: bool = False) -> bool:
     """型を調べる。間違いがあれば表示して False(as_json なら1行の JSON で)"""
-    from suru_check import check
+    from .check import check
 
     try:
         check(source, base_dir, path)
@@ -372,7 +372,7 @@ def main(argv: list[str]) -> int:
         suruc = bundled_suruc()
         if suruc:  # 同じ IR を出す Go 版のほうが速い
             return subprocess_call([suruc] + argv[2:])
-        import suru_compile
+        from . import compile as suru_compile
 
         return suru_compile.main(argv[:1] + argv[2:])
     if len(argv) >= 2 and argv[1] in LINT_FLAGS:
