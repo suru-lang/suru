@@ -32,12 +32,12 @@ func TestTestAndLint(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("KUMU_HOME", t.TempDir())
 	dir := t.TempDir()
-	k, out, errb := newKumu(dir)
+	k, _, errb := newKumu(dir)
 	if rc := k.run([]string{"新規", "計算"}); rc != 0 {
 		t.Fatal(errb)
 	}
 	root := filepath.Join(dir, "計算")
-	k, out, errb = newKumu(root)
+	k, out, errb := newKumu(root)
 	// 新規は 試験/例.suru を作る(#155)
 	if rc := k.run([]string{"試験"}); rc != 0 || !strings.Contains(out.String(), "✓ 試験/例.suru 足し算試験する\n") {
 		t.Fatalf("例の試験: rc=%d %s%s", rc, out, errb)

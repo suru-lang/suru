@@ -165,9 +165,8 @@ console.log(JSON.stringify(report));
 
 @pytest.mark.skipif(wasi_sdk() is None or shutil.which("node") is None or shutil.which("go") is None,
                     reason="wasi-sdk・node・go のどれかがありません")
-def test_そろばんをWebAssemblyで動かす(tmp_path):
-    exe = tmp_path / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
+def test_そろばんをWebAssemblyで動かす(tmp_path, suruc):
+    exe = suruc
     src = tmp_path / "そろばん.suru"
     shutil.copy(ROOT / "examples" / "ブラウザ" / "そろばん.suru", src)
     env = dict(os.environ, WASI_SDK_PATH=wasi_sdk(), SURU_LIB=str(ROOT / "lib"), XDG_CACHE_HOME=str(tmp_path / "cache"))
@@ -189,11 +188,8 @@ def test_そろばんをWebAssemblyで動かす(tmp_path):
     assert rep["after"] == 0
 
 
-def test_ブラウザ向けは出す関数が要る(tmp_path):
-    if shutil.which("go") is None:
-        pytest.skip("go がありません")
-    exe = tmp_path / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
+def test_ブラウザ向けは出す関数が要る(tmp_path, suruc):
+    exe = suruc
     src = tmp_path / "a.suru"
     src.write_text("数 を 二倍する は 数\nx を 二倍する とは x * 2\n\n以下は外部に出す関数です\n  二倍する は 「nibai」\n以上です\n", encoding="utf-8")
     env = dict(os.environ, WASI_SDK_PATH=wasi_sdk() or str(tmp_path / "なし"))

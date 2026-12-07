@@ -168,15 +168,6 @@ int main(void) {
 """
 
 
-@pytest.fixture(scope="module")
-def suruc(tmp_path_factory):
-    if shutil.which("go") is None:
-        pytest.skip("go がありません")
-    exe = tmp_path_factory.mktemp("go") / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
-    return exe
-
-
 def build_py(src: pathlib.Path, out: pathlib.Path) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, str(ROOT / "suru.py"), "--翻訳", "--共有ライブラリ", str(src), "-o", str(out)],
                           capture_output=True, text=True)

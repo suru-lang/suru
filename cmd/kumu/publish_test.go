@@ -43,7 +43,7 @@ func TestPublish(t *testing.T) {
 		t.Setenv(k, "t@example.com")
 	}
 	dir := t.TempDir()
-	k, out, errb := newKumu(dir)
+	k, _, errb := newKumu(dir)
 	if rc := k.run([]string{"新規", "計算"}); rc != 0 {
 		t.Fatal(errb)
 	}
@@ -57,7 +57,7 @@ func TestPublish(t *testing.T) {
 		}
 		return string(b)
 	}
-	k, out, errb = newKumu(root)
+	k, out, errb := newKumu(root)
 	// Git のリポジトリでなければ付けない
 	if rc := k.run([]string{"公開"}); rc != 1 || !strings.Contains(errb.String(), "計算.suru」がありません") {
 		t.Fatalf("名前.suru なし: %s", errb)

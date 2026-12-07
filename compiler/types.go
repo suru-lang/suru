@@ -305,7 +305,6 @@ const varNames = "甲乙丙丁戊己庚辛壬癸"
 
 type namer struct {
 	names  map[*TVar]string
-	count  int
 	lonely map[*TVar]bool
 }
 

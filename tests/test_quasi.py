@@ -162,13 +162,6 @@ def test_点検は展開の関数を使った読み込みと中身の名前を�
 needs_go = pytest.mark.skipif(shutil.which("go") is None or shutil.which("clang") is None, reason="go か clang がありません")
 
 
-@pytest.fixture(scope="module")
-def suruc(tmp_path_factory):
-    exe = tmp_path_factory.mktemp("go") / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
-    return exe
-
-
 GO_PROGRAMS = [
     MAIN,
     MAIN + "以下は【誤】です\n  a\n  b\n以上です\n",

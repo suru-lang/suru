@@ -2797,6 +2797,7 @@ def parse_definition_head(tokens: list[Token], line: int) -> tuple[str, list, bo
         return last.value, parse_pattern_head(tokens[:-1], line), True
     params: list = []
     names: list[str] = []
+    prev = tokens[0]  # 1つ前の字句(names が空でなければ必ずある)
     for t in tokens[:-1]:
         if t.kind == "WORD":
             if names and not is_kw(prev, KW_TO):
@@ -5426,7 +5427,7 @@ def _split(it: Any, a: dict, line: int | None) -> tuple:
     return tuple(s.split(sep))
 
 
-def _join(it: Any, a: dict, line: int | None) -> str:
+def _text_join(it: Any, a: dict, line: int | None) -> str:
     xs = _list(a[WO], "「結合する」の「を」", line)
     sep = _str(a["で"], "「結合する」の「で」", line)
     return sep.join(_str(x, "「結合する」のリストの要素", line) for x in xs)
@@ -5683,7 +5684,7 @@ STD_PRIMITIVES = [
     Builtin("含有である", [(GA, True), (WO, True)], _contains),
     _str_fn("文字分解する", tuple),
     Builtin("分割する", [(WO, True), ("で", True)], _split),
-    Builtin("結合する", [(WO, True), ("で", True)], _join),
+    Builtin("結合する", [(WO, True), ("で", True)], _text_join),
     Builtin("置換する", [(WO, True), ("から", True), ("へ", True)], _replace),
     _str_fn("大文字にする", str.upper),
     _str_fn("小文字にする", str.lower),
@@ -6697,7 +6698,7 @@ THREAD_CTOR, THREAD_FIELD = "スレッド", "中身"
 CHAN_CTOR = "通路"
 
 
-def _join(it: "Interpreter", a: dict, line: int) -> Any:
+def _thread_join(it: "Interpreter", a: dict, line: int) -> Any:
     t = a[WO]
     if not (isinstance(t, Record) and t.ctor == THREAD_CTOR):
         raise SuruError(f"「合流する」の「を」はスレッドでなければなりません(「{format_value(t)}」が渡されました)", line)
@@ -7038,7 +7039,7 @@ def _box_set(it: "Interpreter", a: dict, line: int) -> Any:
 
 THREAD_PRIMITIVES = [
     Builtin("並行開始する", [(WO, True)], _spawn),
-    Builtin("合流する", [(WO, True)], _join),
+    Builtin("合流する", [(WO, True)], _thread_join),
     Builtin("並列写像する", [(WO, True), ("で", True)], _pmap),
     Builtin("コア数取得する", [], _ncpu),
     Builtin("通路作成する", [("で", True)], _chan_new),

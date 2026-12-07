@@ -1,6 +1,5 @@
 """lib/シグナル.suru のテスト: インタプリタとコンパイルしたバイナリで同じに動くか"""
 
-import os
 import pathlib
 import signal
 import subprocess

@@ -168,10 +168,9 @@ def test_doc_command_syntax_error(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("go") is None, reason="go がありません")
-def test_go_version_gives_the_same_documents(tmp_path):
+def test_go_version_gives_the_same_documents(tmp_path, suruc):
     """Go 版(suruc --文書)と Python 版が、lib/ の全部のファイルで同じ JSON と Markdown を出す"""
-    exe = tmp_path / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
+    exe = suruc
     for args in (["--json"], []):
         py = subprocess.run([sys.executable, str(ROOT / "suru.py"), "--文書", *args, "lib"], cwd=ROOT, capture_output=True, text=True)
         go = subprocess.run([str(exe), "--文書", *args, "lib"], cwd=ROOT, capture_output=True, text=True)

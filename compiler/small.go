@@ -270,7 +270,6 @@ func resultOf(t Type) (k sk, act, known bool) {
 type sgen struct {
 	c          *small
 	lines      []string
-	allocas    []string
 	n          int
 	label      string
 	fn         *sfn

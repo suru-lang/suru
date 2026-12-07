@@ -18,13 +18,6 @@ sys.path.insert(0, str(ROOT))
 pytestmark = pytest.mark.skipif(shutil.which("go") is None, reason="go がありません")
 
 
-@pytest.fixture(scope="module")
-def suruc(tmp_path_factory):
-    exe = tmp_path_factory.mktemp("go") / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
-    return exe
-
-
 def programs() -> list[str]:
     """tests/*.py に書いた、する のプログラム(日本語を含む文字列)"""
     seen: dict[str, None] = {}

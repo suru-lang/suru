@@ -8,7 +8,6 @@ UTF-8 の道を UTF-16 にして読む。ここではインタプリタ・Python
 
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
 
@@ -52,15 +51,6 @@ def _prepare(d: pathlib.Path) -> None:
     (d / "中" / "空.txt").write_bytes(b"")
     os.utime(d / "中" / "日本語.txt", (1767323045.5, 1767323045.5))
     os.utime(d / "中" / "a.txt", (1700000000, 1700000000))
-
-
-@pytest.fixture(scope="module")
-def suruc(tmp_path_factory):
-    if not shutil.which("go"):
-        pytest.skip("go がない")
-    out = tmp_path_factory.mktemp("go") / f"suruc{EXE}"
-    subprocess.run(["go", "build", "-o", str(out), "./cmd/suruc"], cwd=ROOT, check=True)
-    return out
 
 
 def _run(kind: str, source: str, d: pathlib.Path, request) -> subprocess.CompletedProcess:

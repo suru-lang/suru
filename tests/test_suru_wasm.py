@@ -27,7 +27,7 @@ process.exit(0);
 
 
 @pytest.fixture(scope="module")
-def suru_wasm(tmp_path_factory):
+def suru_wasm(tmp_path_factory, suruc):
     d = tmp_path_factory.mktemp("suru-wasm")
     wasm = d / "suru.wasm"
     env = dict(os.environ, GOOS="js", GOARCH="wasm")
@@ -38,8 +38,7 @@ def suru_wasm(tmp_path_factory):
             shutil.copy(os.path.join(goroot, sub), d / "wasm_exec.js")
             break
     (d / "run.mjs").write_text(RUN, encoding="utf-8")
-    suruc = d / "suruc"
-    subprocess.run(["go", "build", "-o", str(suruc), "./cmd/suruc"], cwd=ROOT, check=True)
+    shutil.copy(suruc, d / "suruc")
     return d
 
 

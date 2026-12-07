@@ -77,9 +77,8 @@ def test_delegates_to_suruc(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("go") is None, reason="go がありません")
-def test_same_errors_with_real_suruc(tmp_path):
-    exe = tmp_path / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
+def test_same_errors_with_real_suruc(tmp_path, suruc):
+    exe = suruc
     bad = tmp_path / "bad.suru"
     bad.write_text(BAD, encoding="utf-8")
     good = tmp_path / "good.suru"
@@ -96,10 +95,9 @@ def test_same_errors_with_real_suruc(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("go") is None or shutil.which("clang") is None, reason="go か clang がありません")
-def test_same_lint_with_real_suruc(tmp_path):
+def test_same_lint_with_real_suruc(tmp_path, suruc):
     """suru --点検 は同梱の suruc に任せても、知らせと終了コードが同じ(#250)"""
-    exe = tmp_path / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
+    exe = suruc
     prog = tmp_path / "a.suru"
     prog.write_text("x とは 1 \nx を 表示する\n", encoding="utf-8")
     cache = {"XDG_CACHE_HOME": str(tmp_path / "cache")}

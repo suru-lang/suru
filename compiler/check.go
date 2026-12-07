@@ -2069,14 +2069,6 @@ func closestName(name string, known map[string]bool) string {
 	return best
 }
 
-// checkHidden は、読み込んだファイルの非公開の名前を使っていれば「定義されていません」にする
-// (分からない名前はふつう実行時にエラーになるが、非公開の名前は動かす前に知らせる #118)
-func (c *Checker) checkHidden(name string, env *TEnv, line Pos) {
-	if m, ok := env.hiddenIn(name); ok {
-		c.fail(line, "「"+name+"」は定義されていません(「"+m+"」で非公開とされています)")
-	}
-}
-
 func (c *Checker) callFun(name string, t *TFun, args typedArgs, line Pos) Type {
 	params := map[string]bool{}
 	for _, p := range t.Params {

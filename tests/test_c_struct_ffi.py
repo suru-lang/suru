@@ -175,15 +175,6 @@ def test_Go版の検査も_C構造体の引数を読む(libdir, tmp_path):
 needs_clang = pytest.mark.skipif(shutil.which("clang") is None, reason="clang がありません")
 
 
-@pytest.fixture(scope="module")
-def suruc(tmp_path_factory):
-    if shutil.which("go") is None:
-        pytest.skip("go がありません")
-    exe = tmp_path_factory.mktemp("suruc") / "suruc"
-    subprocess.run(["go", "build", "-o", str(exe), "./cmd/suruc"], cwd=ROOT, check=True)
-    return exe
-
-
 @needs_clang
 def test_Python版のコンパイラでも同じ(libdir):
     r = compiled(PROGRAM, str(libdir))
