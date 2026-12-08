@@ -129,7 +129,7 @@ type Lambda struct {
 	Body   Node
 	Line   Pos
 }
-type If struct{ Cond, Then, Other Node }
+type If struct{ Cond, Then, Otherwise Node }
 type Define struct {
 	Name       string
 	Params     []Param
@@ -407,7 +407,7 @@ func (n *Not) Children() []Node     { return nn(n.Operand) }
 func (n *Call) Children() []Node    { return argNodes(n.Args) }
 func (n *Ref) Children() []Node     { return argNodes(n.Args) }
 func (n *Lambda) Children() []Node  { return append(paramNodes(n.Params), nn(n.Body)...) }
-func (n *If) Children() []Node      { return nn(n.Cond, n.Then, n.Other) }
+func (n *If) Children() []Node      { return nn(n.Cond, n.Then, n.Otherwise) }
 func (n *Define) Children() []Node  { return append(paramNodes(n.Params), nn(n.Body)...) }
 func (n *Block) Children() []Node   { return n.Statements }
 func (n *Proviso) Children() []Node {

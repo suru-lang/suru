@@ -33,7 +33,7 @@ func (c *Compiler) genFunction(name string, params []Param, body fnBody, sc *sco
 			fg.storeSlot(k, a)
 			local.set(p.Name, &binding{kind: "slot", owner: fg, slot: k})
 		} else {
-			seq := fg.call("i64", "@rt_bind_seq", fmt.Sprintf("i64 %s, i64 %d, i32 %d, ptr %s, i32 %%pos", a, len(p.Names), partIDs[p.Part], c.cstr(name)))
+			seq := fg.call("i64", "@rt_bind_seq", fmt.Sprintf("i64 %s, i64 %d, i32 %d, ptr %s, i32 %%pos", a, len(p.Names), partIDs[p.Part], c.stringConst(name)))
 			for j, x := range p.Names {
 				v := fg.call("i64", "@rt_list_at", fmt.Sprintf("i64 %s, i64 %d", seq, j))
 				k := fg.newSlot()
@@ -52,10 +52,10 @@ func (c *Compiler) genFunction(name string, params []Param, body fnBody, sc *sco
 	case genBody:
 		r = b(local, fg)
 	case exprBody:
-		r = c.ex(b.node, local, fg)
+		r = c.emit(b.node, local, fg)
 	}
 	if checkPred && isPredicate(name) {
-		r = fg.call("i64", "@rt_pred_check", fmt.Sprintf("i64 %s, ptr %s, i32 %%pos", r, c.cstr(name)))
+		r = fg.call("i64", "@rt_pred_check", fmt.Sprintf("i64 %s, ptr %s, i32 %%pos", r, c.stringConst(name)))
 	}
 	fg.emit("ret i64 " + r)
 	var hb strings.Builder
@@ -119,7 +119,7 @@ func (c *Compiler) externBody(name string, params []Param, ext *Extern) genBody 
 		}
 		c.ffiDecls[ext.Symbol] = decl
 	}
-	fname := c.cstr(name)
+	fname := c.stringConst(name)
 	call := func(sc *scope, fg *fnGen) string {
 		var args []string
 		fn := "@" + cSymbol(ext.Symbol)
@@ -180,7 +180,7 @@ func (c *Compiler) externBody(name string, params []Param, ext *Extern) genBody 
 		return call
 	}
 	return func(sc *scope, fg *fnGen) string {
-		k := c.closure(name, []Param{{Part: WO, Name: fmt.Sprintf("\x00捨てる%d", c.uid())}}, genBody(call), sc, fg, false)
+		k := c.closure(name, []Param{{Part: WO, Name: fmt.Sprintf("\x00捨てる%d", c.nextID())}}, genBody(call), sc, fg, false)
 		return fg.call("i64", "@rt_ffi_action", fmt.Sprintf("i64 %s, ptr %s, i32 %%pos", k, fname))
 	}
 }
@@ -199,7 +199,7 @@ func (c *Compiler) mainThreadCall(ret, fn string, args []string, fg *fnGen, line
 		raise(line, "主スレッドで呼ぶ外部の関数の引数は 38 個までです")
 	}
 	buf := fg.call("ptr", "@rt_ffi_mt_buf", "")
-	k := c.uid()
+	k := c.nextID()
 	th := []string{fmt.Sprintf("define internal void @mt.%d(ptr %%b) {", k), "entry:"}
 	fg.emit("store ptr " + fn + ", ptr " + buf)
 	var targs []string
@@ -237,13 +237,13 @@ func (c *Compiler) mainThreadCall(ret, fn string, args []string, fg *fnGen, line
 }
 
 func (c *Compiler) newInfo(name string, params []Param) *fnInfo {
-	k := c.uid()
+	k := c.nextID()
 	return &fnInfo{name: name, order: paramParts(params), direct: fmt.Sprintf("@f.%d", k), wrapper: fmt.Sprintf("@g.%d", k)}
 }
 
 func (c *Compiler) makeFnValue(info *fnInfo, fg *fnGen, up string) string {
 	return fg.call("i64", "@rt_make_fn", fmt.Sprintf("ptr %s, i32 %d, ptr %s, ptr %s, ptr %s",
-		c.cstr(info.name), len(info.order), c.parts(info.order), info.wrapper, up))
+		c.stringConst(info.name), len(info.order), c.particleTable(info.order), info.wrapper, up))
 }
 
 func (c *Compiler) closure(name string, params []Param, body fnBody, sc *scope, fg *fnGen, checkPred bool) string {
@@ -255,9 +255,9 @@ func (c *Compiler) closure(name string, params []Param, body fnBody, sc *scope, 
 
 func (c *Compiler) thunk(body Node, sc *scope, parent *fnGen) string {
 	fg := newFnGen(c, parent)
-	r := c.ex(body, newScope(sc, fg), fg)
+	r := c.emit(body, newScope(sc, fg), fg)
 	fg.emit("ret i64 " + r)
-	name := fmt.Sprintf("@z.%d", c.uid())
+	name := fmt.Sprintf("@z.%d", c.nextID())
 	c.functions = append(c.functions, fg.finish("define internal i64 "+name+"(ptr %up, ptr %args, i32 %pos)"))
 	return name
 }
@@ -300,6 +300,6 @@ func (c *Compiler) localDefines(defines []*Define, sc *scope, fg *fnGen) {
 	}
 	// 「した 中身」を使う値の定義は、使うときでなく、書いた順にここで計算する
 	for _, d := range eagerOrder {
-		fg.storeSlot(sc.vars[d.Name].slot, c.ex(d.Body, sc, fg))
+		fg.storeSlot(sc.vars[d.Name].slot, c.emit(d.Body, sc, fg))
 	}
 }

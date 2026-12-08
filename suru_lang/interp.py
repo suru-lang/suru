@@ -297,7 +297,7 @@ def _branch_if(node: Any) -> Any:
         found = _branch_if(node.cond)
         if found is not None:
             return found
-        return node if _has_run(node.then) or _has_run(node.other) else None
+        return node if _has_run(node.then) or _has_run(node.otherwise) else None
     if isinstance(node, Match):
         found = _branch_if(node.subject)
         if found is not None:
@@ -360,7 +360,7 @@ def split_branch_runs(node: Any) -> None:
                 return Do([_replace_node(s, t, e)] + rest, line, io=node.io)
 
             if isinstance(t, If):
-                split = If(t.cond, branch(t.then), branch(t.other))
+                split = If(t.cond, branch(t.then), branch(t.otherwise))
             else:
                 split = dataclasses.replace(t, cases=[(p, g, branch(e)) for p, g, e in t.cases],
                                             default=None if t.default is None else branch(t.default))
@@ -885,7 +885,7 @@ class Interpreter:
             return apply_op(node.op, self.eval(node.left, env), self.eval(node.right, env), node.line)
         if isinstance(node, If):
             cond = self.eval(node.cond, env)
-            return self.eval(node.then if cond else node.other, env)
+            return self.eval(node.then if cond else node.otherwise, env)
         if isinstance(node, Call):
             fn = self.force(env.lookup(node.name, node.line))
             args = {}

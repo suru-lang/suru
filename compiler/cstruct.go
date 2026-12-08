@@ -289,7 +289,7 @@ func (c *Compiler) cStructExtern(name string, params []Param, ext *Extern) genBo
 		ps = append(ps, "i64")
 	}
 	c.ffiDecls[fn] = "declare i64 @" + fn + "(" + strings.Join(append(ps, "i32"), ", ") + ")"
-	fname := c.cstr(name)
+	fname := c.stringConst(name)
 	call := func(sc *scope, fg *fnGen) string {
 		var args []string
 		for _, p := range params {
@@ -302,7 +302,7 @@ func (c *Compiler) cStructExtern(name string, params []Param, ext *Extern) genBo
 		return call
 	}
 	return func(sc *scope, fg *fnGen) string {
-		k := c.closure(name, []Param{{Part: WO, Name: fmt.Sprintf("\x00捨てる%d", c.uid())}}, genBody(call), sc, fg, false)
+		k := c.closure(name, []Param{{Part: WO, Name: fmt.Sprintf("\x00捨てる%d", c.nextID())}}, genBody(call), sc, fg, false)
 		return fg.call("i64", "@rt_ffi_action", fmt.Sprintf("i64 %s, ptr %s, i32 %%pos", k, fname))
 	}
 }

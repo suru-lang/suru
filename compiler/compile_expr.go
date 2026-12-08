@@ -15,47 +15,47 @@ import (
 	"strings"
 )
 
-func (c *Compiler) ex(node Node, sc *scope, fg *fnGen) string {
+func (c *Compiler) emit(node Node, sc *scope, fg *fnGen) string {
 	switch n := node.(type) {
 	case *Num:
-		return c.exNum(n, fg)
+		return c.emitNum(n, fg)
 	case *Str:
 		return c.loadGlobal(c.strValue(n.Value), fg)
 	case *Var:
 		return c.varValue(n.Name, sc, fg, n.Line)
 	case *ListLit:
-		vals := c.exAll(n.Items, sc, fg)
+		vals := c.emitAll(n.Items, sc, fg)
 		arr := fg.array(vals)
 		return fg.call("i64", "@rt_list", fmt.Sprintf("i64 %d, ptr %s", len(vals), arr))
 	case *Prop:
-		t := c.ex(n.Target, sc, fg)
-		return fg.call("i64", "@rt_prop", fmt.Sprintf("i64 %s, ptr %s, i32 %d", t, c.cstr(n.Name), posOf(n.Line)))
+		t := c.emit(n.Target, sc, fg)
+		return fg.call("i64", "@rt_prop", fmt.Sprintf("i64 %s, ptr %s, i32 %d", t, c.stringConst(n.Name), posOf(n.Line)))
 	case *Field:
-		t := c.ex(n.Target, sc, fg)
+		t := c.emit(n.Target, sc, fg)
 		if n.Name == Result {
 			return fg.call("i64", "@rt_field_result", fmt.Sprintf("i64 %s, i32 %d", t, posOf(n.Line)))
 		}
-		return fg.call("i64", "@rt_field", fmt.Sprintf("i64 %s, ptr %s, i32 %d", t, c.cstr(n.Name), posOf(n.Line)))
+		return fg.call("i64", "@rt_field", fmt.Sprintf("i64 %s, ptr %s, i32 %d", t, c.stringConst(n.Name), posOf(n.Line)))
 	case *Each:
-		t := c.ex(n.Target, sc, fg)
+		t := c.emit(n.Target, sc, fg)
 		return fg.call("i64", "@rt_each_check", fmt.Sprintf("i64 %s, i32 %d", t, posOf(n.Line)))
 	case *Neg:
-		t := c.ex(n.Operand, sc, fg)
+		t := c.emit(n.Operand, sc, fg)
 		return fg.call("i64", "@rt_neg", fmt.Sprintf("i64 %s, i32 0", t))
 	case *Not:
 		return c.boolValue(c.truth(n, sc, fg, ""), fg)
 	case *BinOp:
-		return c.exBinOp(n, sc, fg)
+		return c.emitBinOp(n, sc, fg)
 	case *If:
-		return c.exIf(n, sc, fg)
+		return c.emitIf(n, sc, fg)
 	case *Call:
-		return c.exCall(n, sc, fg)
+		return c.emitCall(n, sc, fg)
 	case *Ref:
 		fn := c.varValue(n.Name, sc, fg, n.Line)
-		vals := c.exAll(argNodes(n.Args), sc, fg)
+		vals := c.emitAll(argNodes(n.Args), sc, fg)
 		arr := fg.array(vals)
 		return fg.call("i64", "@rt_ref", fmt.Sprintf("i64 %s, i32 %d, ptr %s, ptr %s, ptr %s, i32 %d",
-			fn, len(vals), c.parts(n.Args.Parts()), arr, c.cstr(n.Name), posOf(n.Line)))
+			fn, len(vals), c.particleTable(n.Args.Parts()), arr, c.stringConst(n.Name), posOf(n.Line)))
 	case *Lambda:
 		return c.closure("無名関数", n.Params, exprBody{n.Body}, sc, fg, true)
 	case *Block:
@@ -70,45 +70,45 @@ func (c *Compiler) ex(node Node, sc *scope, fg *fnGen) string {
 		result := "0"
 		for _, s := range n.Statements {
 			if _, ok := s.(*Define); !ok {
-				result = c.ex(s, local, fg)
+				result = c.emit(s, local, fg)
 			}
 		}
 		return result
 	case *Construct:
-		vals := c.exAll(n.Items, sc, fg)
+		vals := c.emitAll(n.Items, sc, fg)
 		arr := fg.array(vals)
-		return fg.call("i64", "@rt_construct", fmt.Sprintf("ptr %s, i32 %d, ptr %s, i32 %d", c.cstr(n.Ctor), len(vals), arr, posOf(n.Line)))
+		return fg.call("i64", "@rt_construct", fmt.Sprintf("ptr %s, i32 %d, ptr %s, i32 %d", c.stringConst(n.Ctor), len(vals), arr, posOf(n.Line)))
 	case *NamedConstruct:
-		return c.exNamedConstruct(n, sc, fg)
+		return c.emitNamedConstruct(n, sc, fg)
 	case *Update:
-		t := c.ex(n.Target, sc, fg)
+		t := c.emit(n.Target, sc, fg)
 		var names []string
 		var es []Node
 		for _, f := range n.Fields {
 			names = append(names, f.Name)
 			es = append(es, f.Value)
 		}
-		vals := c.exAll(es, sc, fg)
+		vals := c.emitAll(es, sc, fg)
 		arr := fg.array(vals)
-		return fg.call("i64", "@rt_update", fmt.Sprintf("i64 %s, i32 %d, ptr %s, ptr %s, i32 %d", t, len(vals), c.ptrs(names), arr, posOf(n.Line)))
+		return fg.call("i64", "@rt_update", fmt.Sprintf("i64 %s, i32 %d, ptr %s, ptr %s, i32 %d", t, len(vals), c.pointerTable(names), arr, posOf(n.Line)))
 	case *Match:
-		return c.exMatch(n, sc, fg)
+		return c.emitMatch(n, sc, fg)
 	case *Chain:
-		m := c.ex(n.Call, sc, fg)
+		m := c.emit(n.Call, sc, fg)
 		k := c.closure("続き", []Param{{Part: WO, Name: Hole}}, exprBody{n.Cont}, sc, fg, false)
 		return fg.call("i64", "@rt_chain_then", fmt.Sprintf("i64 %s, i64 %s, i32 %d", m, k, posOf(n.Line)))
 	case *Run:
 		key := runKey(n)
 		if sc.lookup(key) == nil && n.Unwrap {
 			// 関数の本体の「した 中身」: 失敗(無)ならその値を関数から返す
-			v := c.ex(n.Call, sc, fg)
-			x := fg.call("i64", "@rt_unwrap", fmt.Sprintf("i64 %s, ptr %s, i32 %d", v, c.cstr(callName(n.Call)), posOf(n.Line)))
+			v := c.emit(n.Call, sc, fg)
+			x := fg.call("i64", "@rt_unwrap", fmt.Sprintf("i64 %s, ptr %s, i32 %d", v, c.stringConst(callName(n.Call)), posOf(n.Line)))
 			b := fg.tmp()
 			fg.emit(fmt.Sprintf("%s = icmp eq i64 %s, 0", b, x))
 			early, cont := fg.newLabel(), fg.newLabel()
 			fg.emit(fmt.Sprintf("br i1 %s, label %%%s, label %%%s", b, early, cont))
 			fg.start(early)
-			t := fg.call("i64", "@rt_trace", fmt.Sprintf("i64 %s, ptr %s, i32 %d", v, c.cstr(n.Fn), posOf(n.Line)))
+			t := fg.call("i64", "@rt_trace", fmt.Sprintf("i64 %s, ptr %s, i32 %d", v, c.stringConst(n.Fn), posOf(n.Line)))
 			fg.emit("ret i64 " + t)
 			fg.start(cont)
 			return x
@@ -121,22 +121,22 @@ func (c *Compiler) ex(node Node, sc *scope, fg *fnGen) string {
 		}
 		return c.varValue(key, sc, fg, n.Line)
 	case *Do:
-		v := c.do(n.Statements, 0, newScope(sc, fg), fg, n.Line)
+		v := c.emitDo(n.Statements, 0, newScope(sc, fg), fg, n.Line)
 		return fg.call("i64", "@rt_do_result", "i64 "+v)
 	}
 	compileError(fmt.Sprintf("この書き方はまだコンパイルできません(%s)", typeNameOf(node)))
 	return ""
 }
 
-func (c *Compiler) exAll(ns []Node, sc *scope, fg *fnGen) []string {
+func (c *Compiler) emitAll(ns []Node, sc *scope, fg *fnGen) []string {
 	out := make([]string, len(ns))
 	for i, x := range ns {
-		out[i] = c.ex(x, sc, fg)
+		out[i] = c.emit(x, sc, fg)
 	}
 	return out
 }
 
-func (c *Compiler) exNum(n *Num, fg *fnGen) string {
+func (c *Compiler) emitNum(n *Num, fg *fnGen) string {
 	v := n.Value
 	switch v.Kind {
 	case NBool:
@@ -172,7 +172,7 @@ func (c *Compiler) varValue(name string, sc *scope, fg *fnGen, line Pos) string 
 			g = c.newGlobal("gc")
 			c.globalCache[name] = g
 		}
-		return fg.call("i64", "@rt_global_cached", fmt.Sprintf("ptr %s, ptr %s, i32 %d", g, c.cstr(name), posOf(line)))
+		return fg.call("i64", "@rt_global_cached", fmt.Sprintf("ptr %s, ptr %s, i32 %d", g, c.stringConst(name), posOf(line)))
 	}
 	switch b.kind {
 	case "slot", "lfn":
@@ -188,12 +188,12 @@ func (c *Compiler) varValue(name string, sc *scope, fg *fnGen, line Pos) string 
 	return c.loadGlobal(b.g, fg)
 }
 
-func (c *Compiler) exBinOp(n *BinOp, sc *scope, fg *fnGen) string {
+func (c *Compiler) emitBinOp(n *BinOp, sc *scope, fg *fnGen) string {
 	if n.Op == KwKatsu || n.Op == KwMataha {
 		return c.logic(n, sc, fg)
 	}
-	a := c.ex(n.Left, sc, fg)
-	b := c.ex(n.Right, sc, fg)
+	a := c.emit(n.Left, sc, fg)
+	b := c.emit(n.Right, sc, fg)
 	op := opIDs[n.Op]
 	pos := posOf(n.Line)
 	switch n.Op {
@@ -276,7 +276,7 @@ func (c *Compiler) truth(n Node, sc *scope, fg *fnGen, what string) string {
 		if what == "" {
 			t = fg.call("i32", "@rt_truthy", "i64 "+v)
 		} else {
-			t = fg.call("i32", "@rt_truth", fmt.Sprintf("i64 %s, ptr %s, i32 %d", v, c.cstr(what), posOf(lineOf(n))))
+			t = fg.call("i32", "@rt_truth", fmt.Sprintf("i64 %s, ptr %s, i32 %d", v, c.stringConst(what), posOf(lineOf(n))))
 		}
 		b := fg.tmp()
 		fg.emit(fmt.Sprintf("%s = icmp ne i32 %s, 0", b, t))
@@ -293,11 +293,11 @@ func (c *Compiler) truth(n Node, sc *scope, fg *fnGen, what string) string {
 		return c.logicI1(bo, sc, fg)
 	}
 	if !ok || cmpPred[bo.Op] == "" {
-		return toI1(c.ex(n, sc, fg))
+		return toI1(c.emit(n, sc, fg))
 	}
 	// 比較: 両方が整数なら icmp の結果でそのまま分岐する
-	a := c.ex(bo.Left, sc, fg)
-	b := c.ex(bo.Right, sc, fg)
+	a := c.emit(bo.Left, sc, fg)
+	b := c.emit(bo.Right, sc, fg)
 	both, fast, slow, join := fg.tmp(), fg.newLabel(), fg.newLabel(), fg.newLabel()
 	x, cc, cmp := fg.tmp(), fg.tmp(), fg.tmp()
 	fg.emit(fmt.Sprintf("%s = and i64 %s, %s", x, a, b))
@@ -343,16 +343,16 @@ func (c *Compiler) logicI1(n *BinOp, sc *scope, fg *fnGen) string {
 	return r
 }
 
-func (c *Compiler) exIf(n *If, sc *scope, fg *fnGen) string {
+func (c *Compiler) emitIf(n *If, sc *scope, fg *fnGen) string {
 	b := c.truth(n.Cond, sc, fg, "")
 	lt, le, lj := fg.newLabel(), fg.newLabel(), fg.newLabel()
 	fg.emit(fmt.Sprintf("br i1 %s, label %%%s, label %%%s", b, lt, le))
 	fg.start(lt)
-	v1 := c.ex(n.Then, sc, fg)
+	v1 := c.emit(n.Then, sc, fg)
 	l1 := fg.label
 	fg.emit("br label %" + lj)
 	fg.start(le)
-	v2 := c.ex(n.Other, sc, fg)
+	v2 := c.emit(n.Otherwise, sc, fg)
 	l2 := fg.label
 	fg.emit("br label %" + lj)
 	fg.start(lj)
@@ -367,20 +367,20 @@ func (c *Compiler) callArgs(args Args, sc *scope, fg *fnGen) ([]string, []string
 	for _, a := range args {
 		parts = append(parts, a.Part)
 		if f, ok := a.Value.(*Field); ok && f.Name == Result {
-			vals = append(vals, c.ex(f.Target, sc, fg))
+			vals = append(vals, c.emit(f.Target, sc, fg))
 			flags = append(flags, 2)
 		} else if _, ok := a.Value.(*Each); ok {
-			vals = append(vals, c.ex(a.Value, sc, fg))
+			vals = append(vals, c.emit(a.Value, sc, fg))
 			flags = append(flags, 1)
 		} else {
-			vals = append(vals, c.ex(a.Value, sc, fg))
+			vals = append(vals, c.emit(a.Value, sc, fg))
 			flags = append(flags, 0)
 		}
 	}
 	return parts, vals, flags
 }
 
-func (c *Compiler) exCall(n *Call, sc *scope, fg *fnGen) string {
+func (c *Compiler) emitCall(n *Call, sc *scope, fg *fnGen) string {
 	b := sc.lookup(n.Name)
 	parts, vals, flags := c.callArgs(n.Args, sc, fg)
 	anyFlag := false
@@ -415,9 +415,9 @@ func (c *Compiler) exCall(n *Call, sc *scope, fg *fnGen) string {
 	}
 	fn := c.varValue(n.Name, sc, fg, n.Line)
 	arr := fg.array(vals)
-	pa := c.parts(parts)
+	pa := c.particleTable(parts)
 	if anyFlag {
-		fl := fmt.Sprintf("@fl.%d", c.uid())
+		fl := fmt.Sprintf("@fl.%d", c.nextID())
 		fs := make([]string, len(flags))
 		for i, x := range flags {
 			fs[i] = fmt.Sprintf("i32 %d", x)
@@ -429,13 +429,13 @@ func (c *Compiler) exCall(n *Call, sc *scope, fg *fnGen) string {
 }
 
 func (c *Compiler) fail(msg string, line Pos, fg *fnGen) string {
-	fg.call("void", "@rt_fail", fmt.Sprintf("ptr %s, i32 %d", c.cstr(msg), posOf(line)))
+	fg.call("void", "@rt_fail", fmt.Sprintf("ptr %s, i32 %d", c.stringConst(msg), posOf(line)))
 	fg.emit("unreachable")
 	fg.start(fg.newLabel())
 	return "0"
 }
 
-func (c *Compiler) exNamedConstruct(n *NamedConstruct, sc *scope, fg *fnGen) string {
+func (c *Compiler) emitNamedConstruct(n *NamedConstruct, sc *scope, fg *fnGen) string {
 	info, _ := c.ctx.Ctors.Get(n.Ctor)
 	given := map[string]Node{}
 	for _, f := range n.Fields {
@@ -455,9 +455,9 @@ func (c *Compiler) exNamedConstruct(n *NamedConstruct, sc *scope, fg *fnGen) str
 	for _, f := range info.Fields {
 		es = append(es, given[f])
 	}
-	vals := c.exAll(es, sc, fg)
+	vals := c.emitAll(es, sc, fg)
 	arr := fg.array(vals)
-	return fg.call("i64", "@rt_construct", fmt.Sprintf("ptr %s, i32 %d, ptr %s, i32 %d", c.cstr(n.Ctor), len(vals), arr, posOf(n.Line)))
+	return fg.call("i64", "@rt_construct", fmt.Sprintf("ptr %s, i32 %d, ptr %s, i32 %d", c.stringConst(n.Ctor), len(vals), arr, posOf(n.Line)))
 }
 
 func (c *Compiler) pattern(pat Node, v, fail string, sc *scope, fg *fnGen) {
@@ -474,7 +474,7 @@ func (c *Compiler) pattern(pat Node, v, fail string, sc *scope, fg *fnGen) {
 		fg.storeSlot(k, v)
 		sc.set(p.Name, &binding{kind: "slot", owner: fg, slot: k})
 	case *PValue:
-		e := c.ex(p.Expr, sc, fg)
+		e := c.emit(p.Expr, sc, fg)
 		check(fg.call("i32", "@rt_eq", fmt.Sprintf("i64 %s, i64 %s", e, v)))
 	case *PSeq:
 		check(fg.call("i32", "@rt_is_list_len", fmt.Sprintf("i64 %s, i64 %d", v, len(p.Items))))
@@ -483,7 +483,7 @@ func (c *Compiler) pattern(pat Node, v, fail string, sc *scope, fg *fnGen) {
 			c.pattern(q, x, fail, sc, fg)
 		}
 	case *PCtor:
-		check(fg.call("i32", "@rt_is_ctor", fmt.Sprintf("i64 %s, ptr %s", v, c.cstr(p.Ctor))))
+		check(fg.call("i32", "@rt_is_ctor", fmt.Sprintf("i64 %s, ptr %s", v, c.stringConst(p.Ctor))))
 		nfields := len(p.Items)
 		if info, ok := c.ctx.Ctors.Get(p.Ctor); ok {
 			nfields = len(info.Fields)
@@ -498,10 +498,10 @@ func (c *Compiler) pattern(pat Node, v, fail string, sc *scope, fg *fnGen) {
 		}
 	case *PNamed:
 		if p.HasCtor {
-			check(fg.call("i32", "@rt_is_ctor", fmt.Sprintf("i64 %s, ptr %s", v, c.cstr(p.Ctor))))
+			check(fg.call("i32", "@rt_is_ctor", fmt.Sprintf("i64 %s, ptr %s", v, c.stringConst(p.Ctor))))
 		}
 		for _, f := range p.Fields {
-			x := fg.call("i64", "@rt_named_get", fmt.Sprintf("i64 %s, ptr %s", v, c.cstr(f.Name)))
+			x := fg.call("i64", "@rt_named_get", fmt.Sprintf("i64 %s, ptr %s", v, c.stringConst(f.Name)))
 			cc := fg.tmp()
 			fg.emit(fmt.Sprintf("%s = icmp ne i64 %s, 0", cc, x))
 			ok := fg.newLabel()
@@ -514,8 +514,8 @@ func (c *Compiler) pattern(pat Node, v, fail string, sc *scope, fg *fnGen) {
 	}
 }
 
-func (c *Compiler) exMatch(n *Match, sc *scope, fg *fnGen) string {
-	subj := c.ex(n.Subject, sc, fg)
+func (c *Compiler) emitMatch(n *Match, sc *scope, fg *fnGen) string {
+	subj := c.emit(n.Subject, sc, fg)
 	end := fg.newLabel()
 	type res struct{ v, l string }
 	var results []res
@@ -529,17 +529,17 @@ func (c *Compiler) exMatch(n *Match, sc *scope, fg *fnGen) string {
 			fg.emit(fmt.Sprintf("br i1 %s, label %%%s, label %%%s", cc, ok, nxt))
 			fg.start(ok)
 		}
-		v := c.ex(cs.Body, local, fg)
+		v := c.emit(cs.Body, local, fg)
 		results = append(results, res{v, fg.label})
 		fg.emit("br label %" + end)
 		fg.start(nxt)
 	}
 	if n.Default != nil {
-		v := c.ex(n.Default, sc, fg)
+		v := c.emit(n.Default, sc, fg)
 		results = append(results, res{v, fg.label})
 		fg.emit("br label %" + end)
 	} else {
-		fg.call("void", "@rt_no_match", fmt.Sprintf("i64 %s, ptr %s, i32 %d", subj, c.cstr(n.Fname), posOf(n.Line)))
+		fg.call("void", "@rt_no_match", fmt.Sprintf("i64 %s, ptr %s, i32 %d", subj, c.stringConst(n.Fname), posOf(n.Line)))
 		fg.emit("unreachable")
 	}
 	fg.start(end)

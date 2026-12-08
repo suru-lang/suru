@@ -369,45 +369,45 @@ class Compiler:
         self.cshim = CShim()  # C構造体を値で渡す外部の関数の C の中継(#241)
         self.exports: list[str] = []  # 外部に出す関数の C の名前(#208)
 
-    def uid(self) -> int:
+    def next_id(self) -> int:
         self.n += 1
         return self.n
 
     # --- 定数 ---
 
-    def cstr(self, s: str) -> str:
+    def string_const(self, s: str) -> str:
         data = s.encode("utf-8")
         if data not in self.cstrings:
-            name = f"@s.{self.uid()}"
+            name = f"@s.{self.next_id()}"
             self.globals.append(
                 f'{name} = private unnamed_addr constant [{len(data) + 1} x i8] c"{ir_bytes(data)}\\00"')
             self.cstrings[data] = name
         return self.cstrings[data]
 
-    def parts(self, parts: list) -> str:
+    def particle_table(self, parts: list) -> str:
         key = tuple(PART_IDS[p] for p in parts)
         if not key:
             return "null"
         if key not in self.part_arrays:
-            name = f"@p.{self.uid()}"
+            name = f"@p.{self.next_id()}"
             items = ", ".join(f"i32 {k}" for k in key)
             self.globals.append(f"{name} = private unnamed_addr constant [{len(key)} x i32] [{items}]")
             self.part_arrays[key] = name
         return self.part_arrays[key]
 
-    def ptrs(self, names: list) -> str:
+    def pointer_table(self, names: list) -> str:
         key = tuple(names)
         if not key:
             return "null"
         if key not in self.ptr_arrays:
-            name = f"@n.{self.uid()}"
-            items = ", ".join(f"ptr {self.cstr(x)}" for x in key)
+            name = f"@n.{self.next_id()}"
+            items = ", ".join(f"ptr {self.string_const(x)}" for x in key)
             self.globals.append(f"{name} = private unnamed_addr constant [{len(key)} x ptr] [{items}]")
             self.ptr_arrays[key] = name
         return self.ptr_arrays[key]
 
     def new_global(self, prefix: str) -> str:
-        name = f"@{prefix}.{self.uid()}"
+        name = f"@{prefix}.{self.next_id()}"
         self.globals.append(f"{name} = internal global i64 0")
         self.roots.append(name)
         return name
@@ -416,7 +416,7 @@ class Compiler:
         if s not in self.str_values:
             g = self.new_global("sv")
             data = s.encode("utf-8")
-            self.consts_init.append(f"  %c{g[1:]} = call i64 @rt_str(ptr {self.cstr(s)}, i64 {len(data)})")
+            self.consts_init.append(f"  %c{g[1:]} = call i64 @rt_str(ptr {self.string_const(s)}, i64 {len(data)})")
             self.consts_init.append(f"  store i64 %c{g[1:]}, ptr {g}")
             self.str_values[s] = g
         return self.str_values[s]
@@ -432,13 +432,13 @@ class Compiler:
 
     # --- 式 ---
 
-    def ex(self, node: Any, sc: Scope, fg: FnGen) -> str:
-        m = getattr(self, "ex_" + type(node).__name__, None)
+    def emit(self, node: Any, sc: Scope, fg: FnGen) -> str:
+        m = getattr(self, "emit_" + type(node).__name__, None)
         if m is None:
             raise CompileError(f"この書き方はまだコンパイルできません({type(node).__name__})")
         return m(node, sc, fg)
 
-    def ex_Num(self, node: Num, sc: Scope, fg: FnGen) -> str:
+    def emit_Num(self, node: Num, sc: Scope, fg: FnGen) -> str:
         v = node.value
         if v is True or v is False:
             return fg.call("i64", "@rt_bool", f"i32 {1 if v else 0}")
@@ -455,7 +455,7 @@ class Compiler:
         fg.emit(f"{t} = load i64, ptr {g}")
         return t
 
-    def ex_Str(self, node: Str, sc: Scope, fg: FnGen) -> str:
+    def emit_Str(self, node: Str, sc: Scope, fg: FnGen) -> str:
         return self.load_global(self.str_value(node.value), fg)
 
     def var_value(self, name: str, sc: Scope, fg: FnGen, line: Any) -> str:
@@ -463,7 +463,7 @@ class Compiler:
         if b is None:
             if name not in self.global_cache:
                 self.global_cache[name] = self.new_global("gc")
-            return fg.call("i64", "@rt_global_cached", f"ptr {self.global_cache[name]}, ptr {self.cstr(name)}, i32 {pos_of(line)}")
+            return fg.call("i64", "@rt_global_cached", f"ptr {self.global_cache[name]}, ptr {self.string_const(name)}, i32 {pos_of(line)}")
         if b.kind in ("slot", "lfn"):
             v = fg.load_slot(b.owner, b.slot)
             if getattr(b, "lazy", False):
@@ -474,33 +474,33 @@ class Compiler:
             return fg.call("i64", "@rt_force", f"i64 {v}")
         return self.load_global(b.g, fg)  # gfn / gconst
 
-    def ex_Var(self, node: Var, sc: Scope, fg: FnGen) -> str:
+    def emit_Var(self, node: Var, sc: Scope, fg: FnGen) -> str:
         return self.var_value(node.name, sc, fg, node.line)
 
-    def ex_ListLit(self, node: ListLit, sc: Scope, fg: FnGen) -> str:
-        vals = [self.ex(i, sc, fg) for i in node.items]
+    def emit_ListLit(self, node: ListLit, sc: Scope, fg: FnGen) -> str:
+        vals = [self.emit(i, sc, fg) for i in node.items]
         arr = fg.array(vals)
         return fg.call("i64", "@rt_list", f"i64 {len(vals)}, ptr {arr}")
 
-    def ex_Prop(self, node: Prop, sc: Scope, fg: FnGen) -> str:
-        t = self.ex(node.target, sc, fg)
-        return fg.call("i64", "@rt_prop", f"i64 {t}, ptr {self.cstr(node.name)}, i32 {pos_of(node)}")
+    def emit_Prop(self, node: Prop, sc: Scope, fg: FnGen) -> str:
+        t = self.emit(node.target, sc, fg)
+        return fg.call("i64", "@rt_prop", f"i64 {t}, ptr {self.string_const(node.name)}, i32 {pos_of(node)}")
 
-    def ex_Field(self, node: Field, sc: Scope, fg: FnGen) -> str:
-        t = self.ex(node.target, sc, fg)
+    def emit_Field(self, node: Field, sc: Scope, fg: FnGen) -> str:
+        t = self.emit(node.target, sc, fg)
         if node.name == RESULT:
             return fg.call("i64", "@rt_field_result", f"i64 {t}, i32 {pos_of(node)}")
-        return fg.call("i64", "@rt_field", f"i64 {t}, ptr {self.cstr(node.name)}, i32 {pos_of(node)}")
+        return fg.call("i64", "@rt_field", f"i64 {t}, ptr {self.string_const(node.name)}, i32 {pos_of(node)}")
 
-    def ex_Each(self, node: Each, sc: Scope, fg: FnGen) -> str:
-        t = self.ex(node.target, sc, fg)
+    def emit_Each(self, node: Each, sc: Scope, fg: FnGen) -> str:
+        t = self.emit(node.target, sc, fg)
         return fg.call("i64", "@rt_each_check", f"i64 {t}, i32 {pos_of(node)}")
 
-    def ex_Neg(self, node: Neg, sc: Scope, fg: FnGen) -> str:
-        t = self.ex(node.operand, sc, fg)
+    def emit_Neg(self, node: Neg, sc: Scope, fg: FnGen) -> str:
+        t = self.emit(node.operand, sc, fg)
         return fg.call("i64", "@rt_neg", f"i64 {t}, i32 0")
 
-    def ex_Not(self, node: Not, sc: Scope, fg: FnGen) -> str:
+    def emit_Not(self, node: Not, sc: Scope, fg: FnGen) -> str:
         return self.bool_value(self.truth(node, sc, fg, None), fg)
 
     def bool_value(self, b: str, fg: FnGen) -> str:
@@ -516,7 +516,7 @@ class Compiler:
             if what is None:
                 t = fg.call("i32", "@rt_truthy", f"i64 {v}")
             else:
-                t = fg.call("i32", "@rt_truth", f"i64 {v}, ptr {self.cstr(what)}, i32 {pos_of(getattr(node, 'line', 0))}")
+                t = fg.call("i32", "@rt_truth", f"i64 {v}, ptr {self.string_const(what)}, i32 {pos_of(getattr(node, 'line', 0))}")
             b = fg.tmp()
             fg.emit(f"{b} = icmp ne i32 {t}, 0")
             return b
@@ -529,10 +529,10 @@ class Compiler:
         if isinstance(node, BinOp) and node.op in (KW_KATSU, KW_MATAHA):
             return self.logic_i1(node, sc, fg)
         if not (isinstance(node, BinOp) and node.op in CMP_PRED):
-            return to_i1(self.ex(node, sc, fg))
+            return to_i1(self.emit(node, sc, fg))
         # 比較: 両方が整数なら icmp の結果でそのまま分岐する
-        a = self.ex(node.left, sc, fg)
-        b = self.ex(node.right, sc, fg)
+        a = self.emit(node.left, sc, fg)
+        b = self.emit(node.right, sc, fg)
         both, fast, slow, join = fg.tmp(), fg.new_label(), fg.new_label(), fg.new_label()
         x, c, cmp = fg.tmp(), fg.tmp(), fg.tmp()
         fg.emit(f"{x} = and i64 {a}, {b}")
@@ -551,11 +551,11 @@ class Compiler:
         fg.emit(f"{r} = phi i1 [{cmp}, %{fast}], [{sv}, %{slow}]")
         return r
 
-    def ex_BinOp(self, node: BinOp, sc: Scope, fg: FnGen) -> str:
+    def emit_BinOp(self, node: BinOp, sc: Scope, fg: FnGen) -> str:
         if node.op in (KW_KATSU, KW_MATAHA):
             return self.logic(node, sc, fg)
-        a = self.ex(node.left, sc, fg)
-        b = self.ex(node.right, sc, fg)
+        a = self.emit(node.left, sc, fg)
+        b = self.emit(node.right, sc, fg)
         op = OPS[node.op]
         pos = pos_of(node)
         if node.op not in ("+", "-", "*", "<", ">", "<=", ">=", "==", "!="):
@@ -635,16 +635,16 @@ class Compiler:
         fg.emit(f"{r} = phi i1 [{'true' if stop_on else 'false'}, %{done}], [{tb}, %{l2}]")
         return r
 
-    def ex_If(self, node: If, sc: Scope, fg: FnGen) -> str:
+    def emit_If(self, node: If, sc: Scope, fg: FnGen) -> str:
         b = self.truth(node.cond, sc, fg, None)
         lt, le, lj = fg.new_label(), fg.new_label(), fg.new_label()
         fg.emit(f"br i1 {b}, label %{lt}, label %{le}")
         fg.start(lt)
-        v1 = self.ex(node.then, sc, fg)
+        v1 = self.emit(node.then, sc, fg)
         l1 = fg.label
         fg.emit(f"br label %{lj}")
         fg.start(le)
-        v2 = self.ex(node.other, sc, fg)
+        v2 = self.emit(node.otherwise, sc, fg)
         l2 = fg.label
         fg.emit(f"br label %{lj}")
         fg.start(lj)
@@ -659,17 +659,17 @@ class Compiler:
         for p, a in args.items():
             parts.append(p)
             if isinstance(a, Field) and a.name == RESULT:
-                vals.append(self.ex(a.target, sc, fg))
+                vals.append(self.emit(a.target, sc, fg))
                 flags.append(2)
             elif isinstance(a, Each):
-                vals.append(self.ex(a, sc, fg))
+                vals.append(self.emit(a, sc, fg))
                 flags.append(1)
             else:
-                vals.append(self.ex(a, sc, fg))
+                vals.append(self.emit(a, sc, fg))
                 flags.append(0)
         return parts, vals, flags
 
-    def ex_Call(self, node: Call, sc: Scope, fg: FnGen) -> str:
+    def emit_Call(self, node: Call, sc: Scope, fg: FnGen) -> str:
         b = sc.lookup(node.name)
         parts, vals, flags = self.call_args(node.args, sc, fg)
         pos = pos_of(node)
@@ -686,20 +686,20 @@ class Compiler:
             return r
         fn = self.var_value(node.name, sc, fg, node.line)
         arr = fg.array(vals)
-        pa = self.parts(parts)
+        pa = self.particle_table(parts)
         if any(flags):
-            fl = f"@fl.{self.uid()}"
+            fl = f"@fl.{self.next_id()}"
             self.globals.append(f"{fl} = private unnamed_addr constant [{len(flags)} x i32] [{', '.join(f'i32 {x}' for x in flags)}]")
             return fg.call("i64", "@rt_call_ex", f"i64 {fn}, i32 {len(vals)}, ptr {pa}, ptr {arr}, ptr {fl}, i32 {pos}")
         return fg.call("i64", "@rt_call", f"i64 {fn}, i32 {len(vals)}, ptr {pa}, ptr {arr}, i32 {pos}")
 
-    def ex_Ref(self, node: Ref, sc: Scope, fg: FnGen) -> str:
+    def emit_Ref(self, node: Ref, sc: Scope, fg: FnGen) -> str:
         fn = self.var_value(node.name, sc, fg, node.line)
         parts = list(node.args)
-        vals = [self.ex(a, sc, fg) for a in node.args.values()]
+        vals = [self.emit(a, sc, fg) for a in node.args.values()]
         arr = fg.array(vals)
-        return fg.call("i64", "@rt_ref", f"i64 {fn}, i32 {len(vals)}, ptr {self.parts(parts)}, ptr {arr}, "
-                                         f"ptr {self.cstr(node.name)}, i32 {pos_of(node)}")
+        return fg.call("i64", "@rt_ref", f"i64 {fn}, i32 {len(vals)}, ptr {self.particle_table(parts)}, ptr {arr}, "
+                                         f"ptr {self.string_const(node.name)}, i32 {pos_of(node)}")
 
     # --- 関数 ---
 
@@ -715,7 +715,7 @@ class Compiler:
                 fg.store_slot(k, a)
                 local.vars[pat] = Binding("slot", owner=fg, slot=k)
             else:
-                seq = fg.call("i64", "@rt_bind_seq", f"i64 {a}, i64 {len(pat)}, i32 {PART_IDS[p]}, ptr {self.cstr(name)}, i32 %pos")
+                seq = fg.call("i64", "@rt_bind_seq", f"i64 {a}, i64 {len(pat)}, i32 {PART_IDS[p]}, ptr {self.string_const(name)}, i32 %pos")
                 for i, x in enumerate(pat):
                     v = fg.call("i64", "@rt_list_at", f"i64 {seq}, i64 {i}")
                     k = fg.new_slot()
@@ -723,9 +723,9 @@ class Compiler:
                     local.vars[x] = Binding("slot", owner=fg, slot=k)
         if isinstance(body, Extern):
             body = self.extern_body(name, params, body)
-        r = body(local, fg) if callable(body) else self.ex(body, local, fg)
+        r = body(local, fg) if callable(body) else self.emit(body, local, fg)
         if check_pred and is_predicate(name):
-            r = fg.call("i64", "@rt_pred_check", f"i64 {r}, ptr {self.cstr(name)}, i32 %pos")
+            r = fg.call("i64", "@rt_pred_check", f"i64 {r}, ptr {self.string_const(name)}, i32 %pos")
         fg.emit(f"ret i64 {r}")
         header = f"define internal i64 {info.direct}(ptr %up, " + "".join(f"i64 {a}, " for a in argnames) + "i32 %pos)"
         self.functions.append(fg.finish(header))
@@ -761,7 +761,7 @@ class Compiler:
                                   f"(もう1つは{file_of(first)}{position_text(first)})。"
                                   "C の関数1つにつき、引数と値の型は1通りにそろえてください", ext.line)
             self.ffi_where.setdefault(ext.symbol, ext.line)
-        fname = self.cstr(name)
+        fname = self.string_const(name)
 
         def call(sc: Scope, fg: FnGen) -> str:
             args = []
@@ -797,7 +797,7 @@ class Compiler:
             return call
 
         def action(sc: Scope, fg: FnGen) -> str:
-            k = self.closure(name, [(WO, f"\0捨てる{self.uid()}")], call, sc, fg, check_pred=False)
+            k = self.closure(name, [(WO, f"\0捨てる{self.next_id()}")], call, sc, fg, check_pred=False)
             return fg.call("i64", "@rt_ffi_action", f"i64 {k}, ptr {fname}, i32 %pos")
         return action
 
@@ -810,7 +810,7 @@ class Compiler:
                 self.link_libs.append(lib)
         fn = self.cshim.function(name, params, ext)
         self.ffi_decls[fn] = f"declare i64 @{fn}({', '.join(['i64'] * len(params) + ['i32'])})"
-        fname = self.cstr(name)
+        fname = self.string_const(name)
 
         def call(sc: Scope, fg: FnGen) -> str:
             args = [f"i64 {self.var_value(x, sc, fg, ext.line)}" for _, x in params] + ["i32 %pos"]
@@ -820,7 +820,7 @@ class Compiler:
             return call
 
         def action(sc: Scope, fg: FnGen) -> str:
-            k = self.closure(name, [(WO, f"\0捨てる{self.uid()}")], call, sc, fg, check_pred=False)
+            k = self.closure(name, [(WO, f"\0捨てる{self.next_id()}")], call, sc, fg, check_pred=False)
             return fg.call("i64", "@rt_ffi_action", f"i64 {k}, ptr {fname}, i32 %pos")
         return action
 
@@ -829,7 +829,7 @@ class Compiler:
         if len(args) > 38:
             raise SuruError("主スレッドで呼ぶ外部の関数の引数は 38 個までです", line)
         buf = fg.call("ptr", "@rt_ffi_mt_buf", "")
-        k = self.uid()
+        k = self.next_id()
         th = [f"define internal void @mt.{k}(ptr %b) {{", "entry:"]
         fg.emit(f"store ptr {fn}, ptr {buf}")
         targs = []
@@ -862,12 +862,12 @@ class Compiler:
         return r
 
     def new_info(self, name: str, params: list) -> FnInfo:
-        k = self.uid()
+        k = self.next_id()
         return FnInfo(name, [p for p, _ in params], f"@f.{k}", f"@g.{k}")
 
     def make_fn_value(self, info: FnInfo, fg: FnGen, up: str) -> str:
-        return fg.call("i64", "@rt_make_fn", f"ptr {self.cstr(info.name)}, i32 {len(info.order)}, "
-                                             f"ptr {self.parts(info.order)}, ptr {info.wrapper}, ptr {up}")
+        return fg.call("i64", "@rt_make_fn", f"ptr {self.string_const(info.name)}, i32 {len(info.order)}, "
+                                             f"ptr {self.particle_table(info.order)}, ptr {info.wrapper}, ptr {up}")
 
     def closure(self, name: str, params: list, body: Any, sc: Scope, fg: FnGen, check_pred: bool = True) -> str:
         """その場で作る関数の値(外側のフレームを捕まえる)"""
@@ -876,15 +876,15 @@ class Compiler:
         fg.escapes = True
         return self.make_fn_value(info, fg, "%fr")
 
-    def ex_Lambda(self, node: Lambda, sc: Scope, fg: FnGen) -> str:
+    def emit_Lambda(self, node: Lambda, sc: Scope, fg: FnGen) -> str:
         return self.closure("無名関数", node.params, node.body, sc, fg)
 
     def thunk(self, body: Any, sc: Scope, parent: FnGen | None) -> str:
         """値の定義(使うときに計算する)。Code 型の関数の名前を返す"""
         fg = FnGen(self, parent)
-        r = self.ex(body, Scope(sc, fg), fg)
+        r = self.emit(body, Scope(sc, fg), fg)
         fg.emit(f"ret i64 {r}")
-        name = f"@z.{self.uid()}"
+        name = f"@z.{self.next_id()}"
         self.functions.append(fg.finish(f"define internal i64 {name}(ptr %up, ptr %args, i32 %pos)"))
         return name
 
@@ -918,31 +918,31 @@ class Compiler:
             fg.store_slot(b.slot, v)
         # 「した 中身」を使う値の定義は、使うときでなく、書いた順にここで計算する
         for d in eager:
-            fg.store_slot(sc.vars[d.name].slot, self.ex(d.body, sc, fg))
+            fg.store_slot(sc.vars[d.name].slot, self.emit(d.body, sc, fg))
 
-    def ex_Block(self, node: Block, sc: Scope, fg: FnGen) -> str:
+    def emit_Block(self, node: Block, sc: Scope, fg: FnGen) -> str:
         local = Scope(sc, fg)
         self.local_defines([s for s in node.statements if isinstance(s, Define)], local, fg)
         result = "0"
         for s in node.statements:
             if not isinstance(s, Define):
-                result = self.ex(s, local, fg)
+                result = self.emit(s, local, fg)
         return result
 
     # --- 組 ---
 
-    def ex_Construct(self, node: Construct, sc: Scope, fg: FnGen) -> str:
-        vals = [self.ex(i, sc, fg) for i in node.items]
+    def emit_Construct(self, node: Construct, sc: Scope, fg: FnGen) -> str:
+        vals = [self.emit(i, sc, fg) for i in node.items]
         arr = fg.array(vals)
-        return fg.call("i64", "@rt_construct", f"ptr {self.cstr(node.ctor)}, i32 {len(vals)}, ptr {arr}, i32 {pos_of(node)}")
+        return fg.call("i64", "@rt_construct", f"ptr {self.string_const(node.ctor)}, i32 {len(vals)}, ptr {arr}, i32 {pos_of(node)}")
 
     def fail(self, msg: str, line: Any, fg: FnGen) -> str:
-        fg.call("void", "@rt_fail", f"ptr {self.cstr(msg)}, i32 {pos_of(line)}")
+        fg.call("void", "@rt_fail", f"ptr {self.string_const(msg)}, i32 {pos_of(line)}")
         fg.emit("unreachable")
         fg.start(fg.new_label())
         return "0"
 
-    def ex_NamedConstruct(self, node: NamedConstruct, sc: Scope, fg: FnGen) -> str:
+    def emit_NamedConstruct(self, node: NamedConstruct, sc: Scope, fg: FnGen) -> str:
         fields = self.ctx.ctors[node.ctor][1]
         given = {f: e for f, e in node.fields}
         for f in given:
@@ -951,16 +951,16 @@ class Compiler:
         for f in fields:
             if f not in given:
                 return self.fail(f"「{node.ctor}」の「{f}」が書かれていません", node.line, fg)
-        vals = [self.ex(given[f], sc, fg) for f in fields]
+        vals = [self.emit(given[f], sc, fg) for f in fields]
         arr = fg.array(vals)
-        return fg.call("i64", "@rt_construct", f"ptr {self.cstr(node.ctor)}, i32 {len(vals)}, ptr {arr}, i32 {pos_of(node)}")
+        return fg.call("i64", "@rt_construct", f"ptr {self.string_const(node.ctor)}, i32 {len(vals)}, ptr {arr}, i32 {pos_of(node)}")
 
-    def ex_Update(self, node: Update, sc: Scope, fg: FnGen) -> str:
-        t = self.ex(node.target, sc, fg)
+    def emit_Update(self, node: Update, sc: Scope, fg: FnGen) -> str:
+        t = self.emit(node.target, sc, fg)
         names = [f for f, _ in node.fields]
-        vals = [self.ex(e, sc, fg) for _, e in node.fields]
+        vals = [self.emit(e, sc, fg) for _, e in node.fields]
         arr = fg.array(vals)
-        return fg.call("i64", "@rt_update", f"i64 {t}, i32 {len(vals)}, ptr {self.ptrs(names)}, ptr {arr}, i32 {pos_of(node)}")
+        return fg.call("i64", "@rt_update", f"i64 {t}, i32 {len(vals)}, ptr {self.pointer_table(names)}, ptr {arr}, i32 {pos_of(node)}")
 
     # --- パターンマッチ ---
 
@@ -977,7 +977,7 @@ class Compiler:
             fg.store_slot(k, v)
             sc.vars[pat.name] = Binding("slot", owner=fg, slot=k)
         elif isinstance(pat, PValue):
-            e = self.ex(pat.expr, sc, fg)
+            e = self.emit(pat.expr, sc, fg)
             check(fg.call("i32", "@rt_eq", f"i64 {e}, i64 {v}"))
         elif isinstance(pat, PSeq):
             check(fg.call("i32", "@rt_is_list_len", f"i64 {v}, i64 {len(pat.items)}"))
@@ -985,16 +985,16 @@ class Compiler:
                 x = fg.call("i64", "@rt_list_at", f"i64 {v}, i64 {i}")
                 self.pattern(p, x, fail, sc, fg)
         elif isinstance(pat, PCtor):
-            check(fg.call("i32", "@rt_is_ctor", f"i64 {v}, ptr {self.cstr(pat.ctor)}"))
+            check(fg.call("i32", "@rt_is_ctor", f"i64 {v}, ptr {self.string_const(pat.ctor)}"))
             nfields = len(self.ctx.ctors[pat.ctor][1]) if pat.ctor in self.ctx.ctors else len(pat.items)
             for i, p in enumerate(pat.items[:nfields]):
                 x = fg.call("i64", "@rt_rec_at", f"i64 {v}, i64 {i}")
                 self.pattern(p, x, fail, sc, fg)
         elif isinstance(pat, PNamed):
             if pat.ctor is not None:
-                check(fg.call("i32", "@rt_is_ctor", f"i64 {v}, ptr {self.cstr(pat.ctor)}"))
+                check(fg.call("i32", "@rt_is_ctor", f"i64 {v}, ptr {self.string_const(pat.ctor)}"))
             for fname, p in pat.fields:
-                x = fg.call("i64", "@rt_named_get", f"i64 {v}, ptr {self.cstr(fname)}")
+                x = fg.call("i64", "@rt_named_get", f"i64 {v}, ptr {self.string_const(fname)}")
                 c = fg.tmp()
                 fg.emit(f"{c} = icmp ne i64 {x}, 0")
                 ok = fg.new_label()
@@ -1004,8 +1004,8 @@ class Compiler:
         else:
             raise CompileError(f"分からないパターン {pat!r}")
 
-    def ex_Match(self, node: Match, sc: Scope, fg: FnGen) -> str:
-        subj = self.ex(node.subject, sc, fg)
+    def emit_Match(self, node: Match, sc: Scope, fg: FnGen) -> str:
+        subj = self.emit(node.subject, sc, fg)
         end = fg.new_label()
         results = []
         for pat, guard, body in node.cases:
@@ -1017,16 +1017,16 @@ class Compiler:
                 ok = fg.new_label()
                 fg.emit(f"br i1 {c}, label %{ok}, label %{nxt}")
                 fg.start(ok)
-            v = self.ex(body, local, fg)
+            v = self.emit(body, local, fg)
             results.append((v, fg.label))
             fg.emit(f"br label %{end}")
             fg.start(nxt)
         if node.default is not None:
-            v = self.ex(node.default, sc, fg)
+            v = self.emit(node.default, sc, fg)
             results.append((v, fg.label))
             fg.emit(f"br label %{end}")
         else:
-            fg.call("void", "@rt_no_match", f"i64 {subj}, ptr {self.cstr(node.fname)}, i32 {pos_of(node)}")
+            fg.call("void", "@rt_no_match", f"i64 {subj}, ptr {self.string_const(node.fname)}, i32 {pos_of(node)}")
             fg.emit("unreachable")
         fg.start(end)
         if not results:
@@ -1039,23 +1039,23 @@ class Compiler:
 
     # --- 動作 ---
 
-    def ex_Chain(self, node: Chain, sc: Scope, fg: FnGen) -> str:
-        m = self.ex(node.call, sc, fg)
+    def emit_Chain(self, node: Chain, sc: Scope, fg: FnGen) -> str:
+        m = self.emit(node.call, sc, fg)
         k = self.closure("続き", [(WO, HOLE)], node.cont, sc, fg, check_pred=False)
         return fg.call("i64", "@rt_chain_then", f"i64 {m}, i64 {k}, i32 {pos_of(node)}")
 
-    def ex_Run(self, node: Run, sc: Scope, fg: FnGen) -> str:
+    def emit_Run(self, node: Run, sc: Scope, fg: FnGen) -> str:
         key = run_key(node)
         if sc.lookup(key) is None and node.unwrap:
             # 関数の本体の「した 中身」: 失敗(無)ならその値を関数から返す
-            v = self.ex(node.call, sc, fg)
-            x = fg.call("i64", "@rt_unwrap", f"i64 {v}, ptr {self.cstr(call_name(node.call))}, i32 {pos_of(node)}")
+            v = self.emit(node.call, sc, fg)
+            x = fg.call("i64", "@rt_unwrap", f"i64 {v}, ptr {self.string_const(call_name(node.call))}, i32 {pos_of(node)}")
             b = fg.tmp()
             fg.emit(f"{b} = icmp eq i64 {x}, 0")
             early, cont = fg.new_label(), fg.new_label()
             fg.emit(f"br i1 {b}, label %{early}, label %{cont}")
             fg.start(early)
-            t = fg.call("i64", "@rt_trace", f"i64 {v}, ptr {self.cstr(node.fn)}, i32 {pos_of(node)}")
+            t = fg.call("i64", "@rt_trace", f"i64 {v}, ptr {self.string_const(node.fn)}, i32 {pos_of(node)}")
             fg.emit(f"ret i64 {t}")
             fg.start(cont)
             return x
@@ -1066,50 +1066,50 @@ class Compiler:
             return "0"
         return self.var_value(key, sc, fg, node.line)
 
-    def ex_Do(self, node: Do, sc: Scope, fg: FnGen) -> str:
-        v = self.do(node.statements, 0, Scope(sc, fg), fg, node.line)
+    def emit_Do(self, node: Do, sc: Scope, fg: FnGen) -> str:
+        v = self.emit_do(node.statements, 0, Scope(sc, fg), fg, node.line)
         return fg.call("i64", "@rt_do_result", f"i64 {v}")
 
-    def do(self, stmts: list, i: int, sc: Scope, fg: FnGen, line: Any) -> str:
+    def emit_do(self, stmts: list, i: int, sc: Scope, fg: FnGen, line: Any) -> str:
         """手順の i 番目からを行う。「した 結果」は連鎖に、途中の文は「それから」にする"""
         s = stmts[i]
         runs = [r for r in collect_runs(s, []) if sc.lookup(run_key(r)) is None]
         if runs:
             r = runs[0]
-            m = self.ex(r.call, sc, fg)
+            m = self.emit(r.call, sc, fg)
             key = run_key(r)
             if r.unwrap:
                 def rest_u(local: Scope, kfg: FnGen) -> str:
-                    return self.do(stmts, i, local, kfg, line)
+                    return self.emit_do(stmts, i, local, kfg, line)
 
                 k = self.closure("続き", [(WO, key)], rest_u, sc, fg, check_pred=False)
-                return fg.call("i64", "@rt_do_unwrap", f"i64 {m}, i64 {k}, ptr {self.cstr(call_name(r.call))}, "
-                                                       f"ptr {self.cstr(r.fn)}, i32 {pos_of(r)}")
+                return fg.call("i64", "@rt_do_unwrap", f"i64 {m}, i64 {k}, ptr {self.string_const(call_name(r.call))}, "
+                                                       f"ptr {self.string_const(r.fn)}, i32 {pos_of(r)}")
 
             def rest(local: Scope, kfg: FnGen) -> str:
-                return self.do(stmts, i, local, kfg, line)
+                return self.emit_do(stmts, i, local, kfg, line)
 
             k = self.closure("続き", [(WO, key)], rest, sc, fg, check_pred=False)
             name = r.call.name[:-len(SURU)] if isinstance(r.call, Call) else ""
-            return fg.call("i64", "@rt_do_run", f"i64 {m}, i64 {k}, ptr {self.cstr(name)}, i32 {pos_of(r)}")
+            return fg.call("i64", "@rt_do_run", f"i64 {m}, i64 {k}, ptr {self.string_const(name)}, i32 {pos_of(r)}")
         if isinstance(s, Define):
             local = Scope(sc, fg)
             if s.is_function:
                 self.local_defines([s], local, fg)
             else:
-                v = self.ex(s.body, local, fg)
+                v = self.emit(s.body, local, fg)
                 k = fg.new_slot()
                 fg.store_slot(k, v)
                 local.vars[s.name] = Binding("slot", owner=fg, slot=k)
-            return self.do(stmts, i + 1, local, fg, line)
-        v = self.ex(s, sc, fg)
+            return self.emit_do(stmts, i + 1, local, fg, line)
+        v = self.emit(s, sc, fg)
         if i == len(stmts) - 1:
             return v
 
         def after(local: Scope, kfg: FnGen) -> str:
-            return self.do(stmts, i + 1, local, kfg, line)
+            return self.emit_do(stmts, i + 1, local, kfg, line)
 
-        k = self.closure("続き", [(WO, f"\0捨てる{self.uid()}")], after, sc, fg, check_pred=False)
+        k = self.closure("続き", [(WO, f"\0捨てる{self.next_id()}")], after, sc, fg, check_pred=False)
         return fg.call("i64", "@rt_do_seq", f"i64 {v}, i64 {k}, i32 {pos_of(getattr(s, 'line', line))}")
 
     # --- プログラムとファイル ---
@@ -1123,7 +1123,7 @@ class Compiler:
         ini = self.init_fg
         for b in LIB_PRIMITIVES.get(path, ()):
             g = self.new_global("gp")
-            v = ini.call("i64", "@rt_std", f"ptr {self.cstr(b.name)}")
+            v = ini.call("i64", "@rt_std", f"ptr {self.string_const(b.name)}")
             ini.emit(f"store i64 {v}, ptr {g}")
             sc.vars[b.name] = Binding("gconst", g=g)
         for stmt in program:
@@ -1154,7 +1154,7 @@ class Compiler:
         # 性質と、その実装
         for stmt in program:
             if isinstance(stmt, TraitDecl):
-                ini.call("void", "@rt_trait", f"ptr {self.cstr(stmt.name)}")
+                ini.call("void", "@rt_trait", f"ptr {self.string_const(stmt.name)}")
                 members = [(n, ps, None) for n, ps in stmt.sigs] + [(d.name, d.params, d) for d in stmt.defaults]
                 for fname, params, d in members:
                     deflt = "0"
@@ -1163,15 +1163,15 @@ class Compiler:
                     wo = next((k for k, (p, _) in enumerate(params) if p == WO), 0)
                     wo_list = 0 if isinstance(params[wo][1], str) else 1
                     parts = [p for p, _ in params]
-                    ini.call("void", "@rt_trait_method", f"ptr {self.cstr(stmt.name)}, ptr {self.cstr(fname)}, i32 {len(parts)}, "
-                                                         f"ptr {self.parts(parts)}, i32 {wo}, i32 {wo_list}, i64 {deflt}")
+                    ini.call("void", "@rt_trait_method", f"ptr {self.string_const(stmt.name)}, ptr {self.string_const(fname)}, i32 {len(parts)}, "
+                                                         f"ptr {self.particle_table(parts)}, i32 {wo}, i32 {wo_list}, i64 {deflt}")
         for stmt in program:
             if isinstance(stmt, TraitImpl):
-                t, ty = self.cstr(stmt.trait), self.cstr(stmt.type_name)
+                t, ty = self.string_const(stmt.trait), self.string_const(stmt.type_name)
                 ini.call("void", "@rt_impl", f"ptr {t}, ptr {ty}, ptr null, i64 0")
                 for d in stmt.defs:
                     v = self.global_function(d, sc, ini)
-                    ini.call("void", "@rt_impl", f"ptr {t}, ptr {ty}, ptr {self.cstr(d.name)}, i64 {v}")
+                    ini.call("void", "@rt_impl", f"ptr {t}, ptr {ty}, ptr {self.string_const(d.name)}, i64 {v}")
         return sc
 
     def global_function(self, d: Define, sc: Scope, ini: FnGen) -> str:
@@ -1184,14 +1184,14 @@ class Compiler:
         self.init_fg = ini
         # 形(どのファイルのものも)
         for ctor, (tname, fields) in self.ctx.ctors.items():
-            ini.call("void", "@rt_def_ctor", f"ptr {self.cstr(ctor)}, ptr {self.cstr(tname)}, i32 {len(fields)}, ptr {self.ptrs(fields)}")
+            ini.call("void", "@rt_def_ctor", f"ptr {self.string_const(ctor)}, ptr {self.string_const(tname)}, i32 {len(fields)}, ptr {self.pointer_table(fields)}")
         sc = self.module(program, path, ini)
         self.export_wrappers(program, sc)
         top = Scope(sc, ini)
         for s in program:
             if isinstance(s, (Define,) + TOP_LEVEL_ONLY):
                 continue
-            v = self.ex(s, top, ini)
+            v = self.emit(s, top, ini)
             ini.call("void", "@rt_top_unwrap" if is_top_unwrap_do(s) else "@rt_top", f"i64 {v}")
         ini.emit("ret i64 0")
         main = ini.finish("define internal i64 @suru_init(ptr %up)")
@@ -1250,8 +1250,8 @@ class Compiler:
                     lines.append(f"  store ptr %a{k}, ptr {p}")
             if export_seq(e.result):
                 lines += [f"  %po = getelementptr [{slots} x i64], ptr %s, i64 0, i64 {j}", "  store ptr %outlen, ptr %po"]
-            c = self.cstr(codes)
-            nm = self.cstr(e.name)
+            c = self.string_const(codes)
+            nm = self.string_const(e.name)
             lines.append(f"  %r = call i64 @rt_export(ptr {b.g}, i32 {n}, ptr {c}, ptr %s, ptr {nm}, i32 {pos_of(e.line)})")
             r = e.result
             if r == "void":
@@ -1275,9 +1275,9 @@ class Compiler:
         for m in mods:
             bases.append(f"i32 {LINE_BASE.get(m.path, 0)}")
             libs.append(f"i32 {int(m.path in LIBRARY_SRCS)}")
-            names.append(f"ptr {self.cstr(os.path.basename(m.path))}")
+            names.append(f"ptr {self.string_const(os.path.basename(m.path))}")
             data = m.source.encode("utf-8")
-            g = f"@fs.{self.uid()}"
+            g = f"@fs.{self.next_id()}"
             self.globals.append(f'{g} = private unnamed_addr constant [{len(data) + 1} x i8] c"{ir_bytes(data)}\\00"')
             srcs.append(f"ptr {g}")
         n = len(mods)

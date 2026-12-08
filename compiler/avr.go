@@ -385,7 +385,7 @@ func (c *small) compile(program []Node) string {
 		if _, ok := s.(*Define); ok || isTopLevelOnly(s) {
 			continue
 		}
-		v := c.ex(s, top, g, false)
+		v := c.emit(s, top, g, false)
 		if !v.act && v.k != skUnit {
 			c.print(g, v)
 			c.rt(g, "void", "suru_newline")
@@ -424,7 +424,7 @@ func unsupported(line Pos, what string) {
 	sfail(line, "マイコン向けでは、%sは使えません", what)
 }
 
-func (c *small) ex(node Node, sc *sscope, g *sgen, tail bool) sval {
+func (c *small) emit(node Node, sc *sscope, g *sgen, tail bool) sval {
 	switch n := node.(type) {
 	case *Num:
 		switch n.Value.Kind {
@@ -451,17 +451,17 @@ func (c *small) ex(node Node, sc *sscope, g *sgen, tail bool) sval {
 	case *BinOp:
 		return c.binop(n, sc, g)
 	case *Neg:
-		x := c.ex(n.Operand, sc, g, false)
+		x := c.emit(n.Operand, sc, g, false)
 		t := g.tmp()
 		g.emit(fmt.Sprintf("%s = sub i32 0, %s", t, x.v))
 		return sval{v: t, k: skInt}
 	case *Not:
-		x := c.ex(n.Operand, sc, g, false)
+		x := c.emit(n.Operand, sc, g, false)
 		t := g.tmp()
 		g.emit(fmt.Sprintf("%s = xor i32 %s, 1", t, x.v))
 		return sval{v: t, k: skBool}
 	case *If:
-		cond := c.ex(n.Cond, sc, g, false)
+		cond := c.emit(n.Cond, sc, g, false)
 		b := g.tmp()
 		g.emit(fmt.Sprintf("%s = icmp ne i32 %s, 0", b, cond.v))
 		lt, le, end := g.newLabel(), g.newLabel(), g.newLabel()
@@ -469,11 +469,11 @@ func (c *small) ex(node Node, sc *sscope, g *sgen, tail bool) sval {
 		var outs []sval
 		var labels []string
 		g.start(lt)
-		v1 := c.ex(n.Then, sc, g, tail)
+		v1 := c.emit(n.Then, sc, g, tail)
 		outs, labels = append(outs, v1), append(labels, g.label)
 		g.brTo(v1, end)
 		g.start(le)
-		v2 := c.ex(n.Other, sc, g, tail)
+		v2 := c.emit(n.Otherwise, sc, g, tail)
 		outs, labels = append(outs, v2), append(labels, g.label)
 		g.brTo(v2, end)
 		return c.join(g, end, outs, labels, firstLine(n))
@@ -494,33 +494,33 @@ func (c *small) ex(node Node, sc *sscope, g *sgen, tail bool) sval {
 			}
 		}
 		for i, s := range rest {
-			r = c.ex(s, local, g, tail && i == len(rest)-1)
+			r = c.emit(s, local, g, tail && i == len(rest)-1)
 			if r.v == "" {
 				return r
 			}
 		}
 		return r
 	case *Do:
-		return c.do(n.Statements, sc, g, tail)
+		return c.emitDo(n.Statements, sc, g, tail)
 	case *Run:
 		if n.Unwrap {
 			unsupported(n.Line, "「した 中身」")
 		}
-		v := c.ex(n.Call, sc, g, false)
+		v := c.emit(n.Call, sc, g, false)
 		v.act = false
 		return v
 	case *Field:
 		if n.Name != Result {
 			unsupported(n.Line, "組の欄")
 		}
-		v := c.ex(n.Target, sc, g, false)
+		v := c.emit(n.Target, sc, g, false)
 		v.act = false
 		return v
 	case *Chain:
-		m := c.ex(n.Call, sc, g, false)
+		m := c.emit(n.Call, sc, g, false)
 		local := newSScope(sc)
 		local.vars[Hole] = &sbind{kind: "val", v: m.v, k: m.k, id: c.newID()}
-		r := c.ex(n.Cont, local, g, tail)
+		r := c.emit(n.Cont, local, g, tail)
 		r.act = true
 		return r
 	case *Call:
@@ -621,7 +621,7 @@ func (c *small) toBool(g *sgen, v sval) string {
 
 func (c *small) binop(n *BinOp, sc *sscope, g *sgen) sval {
 	if n.Op == KwKatsu || n.Op == KwMataha {
-		a := c.ex(n.Left, sc, g, false)
+		a := c.emit(n.Left, sc, g, false)
 		ba := c.toBool(g, a)
 		right, done := g.newLabel(), g.newLabel()
 		from := g.label
@@ -631,7 +631,7 @@ func (c *small) binop(n *BinOp, sc *sscope, g *sgen) sval {
 			g.emit(fmt.Sprintf("br i1 %s, label %%%s, label %%%s", ba, done, right))
 		}
 		g.start(right)
-		b := c.ex(n.Right, sc, g, false)
+		b := c.emit(n.Right, sc, g, false)
 		lb := g.label
 		g.emit("br label %" + done)
 		g.start(done)
@@ -643,8 +643,8 @@ func (c *small) binop(n *BinOp, sc *sscope, g *sgen) sval {
 		g.emit(fmt.Sprintf("%s = phi i32 [%s, %%%s], [%s, %%%s]", r, short, from, b.v, lb))
 		return sval{v: r, k: skBool}
 	}
-	a := c.ex(n.Left, sc, g, false)
-	b := c.ex(n.Right, sc, g, false)
+	a := c.emit(n.Left, sc, g, false)
+	b := c.emit(n.Right, sc, g, false)
 	if a.k == skStr || b.k == skStr {
 		if n.Op == "+" {
 			sfail(n.Line, "マイコン向けでは、文字列をつなぐのは「表示する」の「を」の中だけです")
@@ -678,7 +678,7 @@ func (c *small) binop(n *BinOp, sc *sscope, g *sgen) sval {
 
 // --- 手順 ---
 
-func (c *small) do(stmts []Node, sc *sscope, g *sgen, tail bool) sval {
+func (c *small) emitDo(stmts []Node, sc *sscope, g *sgen, tail bool) sval {
 	local := newSScope(sc)
 	last := sUnit
 	for i, s := range stmts {
@@ -691,7 +691,7 @@ func (c *small) do(stmts []Node, sc *sscope, g *sgen, tail bool) sval {
 				// 動作に名前を付けただけ: 使うたびに行う
 				c.localFns([]*Define{d}, local, false)
 			} else {
-				v := c.ex(d.Body, local, g, false)
+				v := c.emit(d.Body, local, g, false)
 				if v.v == "" {
 					return v
 				}
@@ -700,7 +700,7 @@ func (c *small) do(stmts []Node, sc *sscope, g *sgen, tail bool) sval {
 			last = sUnit
 			continue
 		}
-		last = c.ex(s, local, g, tail && isLast)
+		last = c.emit(s, local, g, tail && isLast)
 		if last.v == "" {
 			return last
 		}
@@ -759,7 +759,7 @@ func (c *small) call(n *Call, sc *sscope, g *sgen, tail bool) sval {
 		if _, ok := a.Value.(*Each); ok {
 			unsupported(n.Line, "「それぞれ」")
 		}
-		v := c.ex(a.Value, sc, g, false)
+		v := c.emit(a.Value, sc, g, false)
 		if v.v == "" {
 			return v
 		}
@@ -866,7 +866,7 @@ func (c *small) genSpec(f *sfn, sp *sspec) {
 	g.bodyLabel = "body"
 	g.emit("br label %body")
 	g.start("body")
-	r := c.ex(f.body, local, g, true)
+	r := c.emit(f.body, local, g, true)
 	if !sp.resultKnown {
 		sp.result, sp.resultKnown = r.k, true
 	}
@@ -955,7 +955,7 @@ func (c *small) arg(n *Call, part string, sc *sscope, g *sgen) (sval, bool) {
 	if !ok {
 		return sUnit, false
 	}
-	return c.ex(x, sc, g, false), true
+	return c.emit(x, sc, g, false), true
 }
 
 func (c *small) builtin(n *Call, sc *sscope, g *sgen) sval {
@@ -987,7 +987,7 @@ func (c *small) builtin(n *Call, sc *sscope, g *sgen) sval {
 		}
 		acc := ""
 		for _, it := range items {
-			v := c.ex(it, sc, g, false)
+			v := c.emit(it, sc, g, false)
 			if acc == "" {
 				acc = v.v
 				continue
@@ -1056,7 +1056,7 @@ func (c *small) printExpr(x Node, sc *sscope, g *sgen) {
 		c.printExpr(y, sc, g)
 		return
 	}
-	c.print(g, c.ex(x, sc, g, false))
+	c.print(g, c.emit(x, sc, g, false))
 }
 
 func (c *small) print(g *sgen, v sval) {
@@ -1076,10 +1076,10 @@ func (c *small) match(n *Match, sc *sscope, g *sgen, tail bool) sval {
 	var subj []sval
 	if l, ok := n.Subject.(*ListLit); ok {
 		for _, it := range l.Items {
-			subj = append(subj, c.ex(it, sc, g, false))
+			subj = append(subj, c.emit(it, sc, g, false))
 		}
 	} else {
-		subj = []sval{c.ex(n.Subject, sc, g, false)}
+		subj = []sval{c.emit(n.Subject, sc, g, false)}
 	}
 	var outs []sval
 	var labels []string
@@ -1099,19 +1099,19 @@ func (c *small) match(n *Match, sc *sscope, g *sgen, tail bool) sval {
 			c.pattern(p, subj[i], next, local, g, n.Line)
 		}
 		if cs.Guard != nil {
-			gv := c.ex(cs.Guard, local, g, false)
+			gv := c.emit(cs.Guard, local, g, false)
 			b := c.toBool(g, gv)
 			ok := g.newLabel()
 			g.emit(fmt.Sprintf("br i1 %s, label %%%s, label %%%s", b, ok, next))
 			g.start(ok)
 		}
-		v := c.ex(cs.Body, local, g, tail)
+		v := c.emit(cs.Body, local, g, tail)
 		outs, labels = append(outs, v), append(labels, g.label)
 		g.brTo(v, end)
 		g.start(next)
 	}
 	if n.Default != nil {
-		v := c.ex(n.Default, sc, g, tail)
+		v := c.emit(n.Default, sc, g, tail)
 		outs, labels = append(outs, v), append(labels, g.label)
 		g.brTo(v, end)
 	} else {
@@ -1127,7 +1127,7 @@ func (c *small) pattern(p Node, v sval, fail string, sc *sscope, g *sgen, line P
 	case *PBind:
 		sc.vars[q.Name] = &sbind{kind: "val", v: v.v, k: v.k, id: c.newID()}
 	case *PValue:
-		e := c.ex(q.Expr, sc, g, false)
+		e := c.emit(q.Expr, sc, g, false)
 		if e.k == skStr || v.k == skStr {
 			unsupported(line, "文字列の場合分け")
 		}

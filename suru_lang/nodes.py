@@ -109,7 +109,7 @@ class Lambda:
 class If:
     cond: Any
     then: Any
-    other: Any
+    otherwise: Any
 
 
 @dataclass
