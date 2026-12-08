@@ -10,7 +10,7 @@ import (
 )
 
 // プロジェクトの依存(kumu が取ってきたライブラリ)を、読み込みで探せるようにする。
-// suru.py の find_packages と同じ決まりで探す。
+// suru_lang/loader.py の find_packages と同じ決まりで探す。
 
 // ProjectConfig はプロジェクトの設定ファイルの名前
 const ProjectConfig = "組" + SourceSuffix

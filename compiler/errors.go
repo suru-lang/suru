@@ -2,7 +2,7 @@
 // Copyright (c) 2026 sugarsweetrobotics
 
 // Package compiler は「する」のコンパイラ(字句解析・構文解析・型検査・LLVM IR の生成)。
-// Python 版(suru.py / suru_check.py / suru_compile.py)と同じ結果になるように書いている。
+// Python 版(suru_lang/。suru.py は入口)と同じ結果になるように書いている。
 package compiler
 
 import (
@@ -89,7 +89,7 @@ func FixEdits(e *SuruError, lines []string) []FixEdit {
 	return out
 }
 
-// errorFixes は fixes の JSON(suru.py の error_fixes と同じ)。合う候補がなければ ""
+// errorFixes は fixes の JSON(suru_lang/errors.py の error_fixes と同じ)。合う候補がなければ ""
 func errorFixes(e *SuruError, path string) string {
 	if len(e.Fixes) == 0 || path == "" {
 		return ""
@@ -126,7 +126,7 @@ func moduleError(err *SuruError, name, path string, line Pos) *SuruError {
 	return out
 }
 
-// ErrorJSON は --json のときのエラーの1行の JSON(suru.py の error_json と同じ)。
+// ErrorJSON は --json のときのエラーの1行の JSON(suru_lang/errors.py の error_json と同じ)。
 // kind は e.Kind が "" のときに使う。path は本体のファイルの道。
 // 型の検査がいっしょに見つけた残りの間違い(Others)も、1行に1つずつ続ける(#262)
 func ErrorJSON(e *SuruError, kind, path string) string {

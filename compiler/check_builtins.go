@@ -3,7 +3,7 @@
 
 package compiler
 
-// --- 組み込み関数の型(suru_check.py と同じ) ---
+// --- 組み込み関数の型(suru_lang/check.py と同じ) ---
 
 type typer func(c *Checker, a typedArgs, line Pos) Type
 
@@ -284,7 +284,7 @@ func init() {
 	shapePrim("呼び戻し番地作成する", func(x, y Type) []TParam { return []TParam{{WO, x}, {"で", STR}, {"に", STR}} }, func(x, y Type) Type { return act(addr) })
 	simple("呼び戻し解放する", []TParam{{WO, addr}}, act(NUM))
 	shapePrim("構造体書込する", func(x, y Type) []TParam { return []TParam{{WO, x}, {"へ", addr}, {"で", NUM}, {"に", cshape(x)}} }, func(x, y Type) Type { return act(NUM) })
-	// C のメモリを型を決めて読み書きする(suru.py の C_MEM_TYPES)
+	// C のメモリを型を決めて読み書きする(suru_lang/builtins/std.py の C_MEM_TYPES)
 	for _, m := range []struct {
 		name string
 		t    Type

@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// --- 定義の登録で見つかる間違い(suru.py の Interpreter.load_program と同じ順で調べる) ---
+// --- 定義の登録で見つかる間違い(suru_lang/interp.py の Interpreter.load_program と同じ順で調べる) ---
 
 type builtinInfo struct {
 	Name  string
@@ -36,7 +36,7 @@ var stdPrimitives = []builtinInfo{
 	{"ビット反転する", nil}, {"バイト列排他和にする", nil},
 }
 
-// cMemTypes は「…読取する」「…書込する」で読み書きできる C の型(suru.py の C_MEM_TYPES と同じ順)
+// cMemTypes は「…読取する」「…書込する」で読み書きできる C の型(suru_lang/builtins/std.py の C_MEM_TYPES と同じ順)
 var cMemTypes = []string{"符号付き8", "符号付き16", "符号付き32", "符号付き64", "符号なし8", "符号なし16", "符号なし32", "符号なし64",
 	"単精度", "小数", "番地", "真偽", "C文字列"}
 
@@ -71,7 +71,7 @@ var threadPrimitives = []builtinInfo{
 // 基本.suru の中と「基本内の…」(自動で読み込んだときは前置きなしでも)で使える組み込み
 var preludePrimitives = []builtinInfo{{"中断する", nil}, {"失敗説明する", nil}, {"失敗詳細にする", nil}, {"数値確認する", nil}, {"入力確認する", nil}, {"試算する", nil}}
 
-// libPrimitives は lib/ のファイルごとの組み込み(suru.py の LIB_PRIMITIVES)
+// libPrimitives は lib/ のファイルごとの組み込み(suru_lang/interp.py の LIB_PRIMITIVES)
 // (同梱のものでも、LibDir(SURU_LIB)のフォルダから読んだものでも)
 func libPrimitives(path string) []builtinInfo {
 	switch {

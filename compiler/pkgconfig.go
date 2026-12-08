@@ -14,7 +14,7 @@ import (
 
 // システムの C のライブラリを pkg-config で探す。
 // Homebrew(/opt/homebrew/lib)のように、リンカーや dlopen が普通は探さないフォルダにある
-// ライブラリを、外部の関数の短い名前(「pcre2-8」)から見つけるために使う。suru.py の _pkgconfig_libdir と同じ。
+// ライブラリを、外部の関数の短い名前(「pcre2-8」)から見つけるために使う。suru_lang/builtins/ffi.py の _pkgconfig_libdir と同じ。
 
 // noPkgConfigLibs は pkg-config で探さない名前(どこにでもある C のライブラリ)
 var noPkgConfigLibs = map[string]bool{"c": true, "m": true, "pthread": true, "dl": true, "rt": true}
