@@ -108,7 +108,7 @@ def err(source: str, base_dir: str = ".") -> str:
 
 @needs_cc
 def test_インタプリタで呼ぶ(libdir):
-    suru._FFI_LIBS.clear()
+    suru.FFI_LIBS.clear()
     assert interpreted(PROGRAM, str(libdir)) == EXPECTED
 
 
@@ -134,7 +134,7 @@ def test_実行時のまちがいはインタプリタとバイナリで同じ(l
         "外部の「./libtest.so」 を 読み込む\n最大値取得する は 数\n最大値取得する とは 外部の「huge」\n最大値取得する\n",
     ]
     for src in cases:
-        suru._FFI_LIBS.clear()
+        suru.FFI_LIBS.clear()
         it = suru.Interpreter(out=lambda s: None)
         it.ctx.base_dir = str(libdir)
         with pytest.raises(SuruError) as info:
@@ -191,7 +191,7 @@ def test_見つからない関数():
 def test_作っただけの動作では呼ばない(libdir):
     if shutil.which("cc") is None and shutil.which("clang") is None:
         pytest.skip("C コンパイラがありません")
-    suru._FFI_LIBS.clear()
+    suru.FFI_LIBS.clear()
     src = DECLS + "未実行 とは 7 を 加算記録する\n（未実行） と 1\n3 を 加算記録してから 表示する\n"
     assert interpreted(src, str(libdir)).endswith("3\n")
 
@@ -307,12 +307,12 @@ def test_短い名前はpkg_configのフォルダからも探す(tmp_path, monke
     pc.mkdir()
     (pc / "surupc.pc").write_text(f"libdir={lib}\n\nName: surupc\nDescription: t\nVersion: 1.0\nLibs: -L${{libdir}} -lsurupc\n", encoding="utf-8")
     monkeypatch.setenv("PKG_CONFIG_PATH", str(pc))
-    suru._PKGCONFIG_CACHE.clear()
-    suru._FFI_LIBS.clear()
+    suru.PKGCONFIG_CACHE.clear()
+    suru.FFI_LIBS.clear()
     src = "外部の「surupc」 を 読み込む\n数 を 三倍する は 数\nx を 三倍する とは 外部の「surupc_triple」\n14 を 三倍して 表示する\n"
     assert interpreted(src, str(tmp_path)) == "42\n"
-    assert suru_compile._pkgconfig_link_flags("surupc") == [f"-L{lib}", f"-Wl,-rpath,{lib}"]
-    assert suru_compile._pkgconfig_link_flags("m") == []
+    assert suru_compile.pkgconfig_link_flags("surupc") == [f"-L{lib}", f"-Wl,-rpath,{lib}"]
+    assert suru_compile.pkgconfig_link_flags("m") == []
     if suru_compile.find_cc() is not None:
         r = compiled(src, str(tmp_path))
         assert r.returncode == 0, r.stderr
@@ -350,7 +350,7 @@ def sevendir(tmp_path):
 @needs_cc
 def test_C_に渡す引数を並べて書く(sevendir):
     # 助詞は6つなので、7つ以上の引数や定数の引数(NULL など)は「（a と 0 と b）」で並べる
-    suru._FFI_LIBS.clear()
+    suru.FFI_LIBS.clear()
     want = "1065234\n7001065234\n-6\n"
     assert interpreted(SEVEN, str(sevendir)) == want
     if suru_compile.find_cc() is not None:
@@ -432,7 +432,7 @@ linux_only = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="�
 @needs_cc
 @linux_only
 def test_主スレッドで呼ぶ_インタプリタ(mtdir):
-    suru._FFI_LIBS.clear()
+    suru.FFI_LIBS.clear()
     assert interpreted(MT_PROGRAM, str(mtdir)) == MT_EXPECTED
 
 

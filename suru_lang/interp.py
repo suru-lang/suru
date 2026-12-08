@@ -7,7 +7,7 @@ import dataclasses
 from typing import Any
 
 from .paths import NET_PATH, PRELUDE_PATH, STD_PATH, THREAD_PATH
-from .errors import SuruError, _CALL, _file_of, _where, call_pos, in_library, is_user_pos
+from .errors import SuruError, CALL_STATE, file_of, position_text, call_pos, in_library, is_user_pos
 from .lexer import DENAI, HOLE, KW_KATSU, KW_MATAHA, MODULE_SEP, RESULT, SURU, Token, WO, is_predicate
 from .nodes import (
     BUILTIN_TYPES, BinOp, Block, Call, Chain, Construct, Define, Do, Each, Extern, Field, If, Import, Lambda,
@@ -17,14 +17,14 @@ from .nodes import (
 from .parser import parse_program
 from .loader import first_line_of
 from .values import (
-    ACTION_TYPES, Action, Builtin, Env, FUNCTION_TYPES, Function, Lazy, Partial, Pure, Record, TraitMethod, _list,
-    _num, _write_stdout, apply_op, format_value, get_field, get_prop, type_name_of,
+    ACTION_TYPES, Action, Builtin, Env, FUNCTION_TYPES, Function, Lazy, Partial, Pure, Record, TraitMethod, need_list,
+    need_num, write_stdout, apply_op, format_value, get_field, get_prop, type_name_of,
 )
-from .builtins.core import BUILTINS, _to_number
-from .builtins.std import PRELUDE_PRIMITIVES, STD_PRIMITIVES, _str
+from .builtins.core import BUILTINS, to_number
+from .builtins.std import PRELUDE_PRIMITIVES, STD_PRIMITIVES, need_str
 from .builtins.net import NET_PRIMITIVES
 from .builtins.thread import THREAD_PRIMITIVES
-from .builtins.ffi import _FFI_BASE, extern_builtin
+from .builtins.ffi import FFI_BASE, extern_builtin
 
 
 # lib/ のファイルごとの組み込み(そのファイルの中と、読み込んだ側の「標準内の…」「通信内の…」で使える)
@@ -66,7 +66,7 @@ UNIT = "結果にする"
 F_PARAMS = [(WO, "m"), ("で", "f")]
 
 
-def _run_key(node: Run) -> str:
+def run_key(node: Run) -> str:
     return f"\0した結果{id(node)}"
 
 
@@ -102,7 +102,7 @@ ERROR_SITE = "(ここで実行時エラー)"
 
 def caught_failure(e: "SuruError") -> Record:
     """「試行する」(で を省く)・「試算する」で受け止めた実行時エラーを失敗にする。起きた場所を経路の先頭に入れる"""
-    trace = (_where(e.line) + ERROR_SITE,) if e.line else ()
+    trace = (position_text(e.line) + ERROR_SITE,) if e.line else ()
     return Record("失敗", "成否", ("理由",), (e.message,), trace)
 
 
@@ -117,22 +117,22 @@ def failure_detail(v: Any) -> str:
     return out
 
 
-def _explain(it: Any, a: dict, line: int) -> Any:
-    v, note = a[WO], _str(a["で"], "「失敗説明する」の「で」", line)
+def explain_failure(it: Any, a: dict, line: int) -> Any:
+    v, note = a[WO], need_str(a["で"], "「失敗説明する」の「で」", line)
     if not is_failure(v):
         return v
     return Record(v.ctor, v.type_name, v.fields, v.values, v.trace, v.notes + (note,))
 
 
-def _number_check(it: Any, a: dict, line: int) -> Any:
+def number_check(it: Any, a: dict, line: int) -> Any:
     """数にできれば 数 の 成功、できなければ エラーの文 の 失敗"""
     try:
-        return Record("成功", "成否", ("値",), (_to_number(it, a, line),))
+        return Record("成功", "成否", ("値",), (to_number(it, a, line),))
     except SuruError as e:
         return Record("失敗", "成否", ("理由",), (e.message,))
 
 
-def _input_check(it: Any, a: dict, line: int) -> Any:
+def input_check(it: Any, a: dict, line: int) -> Any:
     """「入力確認する」: 1行読めれば 文字列 の 有、入力の終わり(Ctrl-D)なら 無 の動作"""
     prompt = it.format(a[WO]) if WO in a else ""
 
@@ -145,7 +145,7 @@ def _input_check(it: Any, a: dict, line: int) -> Any:
     return Action("入力確認する", perform)
 
 
-def _calc_try(it: Any, a: dict, line: int) -> Any:
+def calc_try(it: Any, a: dict, line: int) -> Any:
     """「f を 試算する」: 引数を全部渡した関数の値 f を呼び、成功なら 値 の 成功、実行時エラーなら エラーの文 の 失敗"""
     f = a[WO]
     if not isinstance(f, FUNCTION_TYPES):
@@ -158,7 +158,7 @@ def _calc_try(it: Any, a: dict, line: int) -> Any:
         return Record("失敗", "成否", ("理由",), ("再帰が深すぎます",))
 
 
-def _detail(it: Any, a: dict, line: int) -> str:
+def failure_detail_of(it: Any, a: dict, line: int) -> str:
     v = a[WO]
     if not is_failure(v):
         raise SuruError(f"「失敗詳細にする」の「を」は失敗の値でなければなりません(「{format_value(v)}」が渡されました)", line)
@@ -174,7 +174,7 @@ class EarlyExit(Exception):
         self.line = line
 
 
-def _call_name(call: Any) -> str:
+def call_name(call: Any) -> str:
     name = getattr(call, "name", "")
     return name[: -len(SURU)] if name.endswith(SURU) else name
 
@@ -195,7 +195,7 @@ def unwrap_value(v: Any, call: Any, line: Any) -> tuple[bool, Any]:
             return True, v.values[0]
         if v.ctor in FAILURE_SHAPES:
             return False, v
-    raise SuruError(f"「{_call_name(call)}した 中身」: 「{format_value(v)}」は成否でも有無でもありません", line)
+    raise SuruError(f"「{call_name(call)}した 中身」: 「{format_value(v)}」は成否でも有無でもありません", line)
 
 
 TOP_FN = "一番外"  # 関数の外の「した 中身」の経路の名前
@@ -425,7 +425,7 @@ def collect_runs(node: Any, out: list) -> list:
 class Interpreter:
     def __init__(self, out: Any = None, read: Any = None, write: Any = None) -> None:
         self.out = out or print  # 「表示する」の出力先
-        self.write = write or _write_stdout  # 「続表示する」の出力先(改行を付けない)
+        self.write = write or write_stdout  # 「続表示する」の出力先(改行を付けない)
         self.read = read or input  # 「入力する」の入力元
         # shared は組み込み関数・形・性質の関数(どのファイルからも見える)。globals はこのプログラムの定義
         self.shared = make_global_env()
@@ -461,7 +461,7 @@ class Interpreter:
 
     def run_program(self, program: list, emit: Any = None, emit_stmt: Any = None) -> list[Any]:
         """解析済みのプログラムを実行する。emit_stmt を渡すと、値ができるたびに (値, 文) で呼ぶ"""
-        _FFI_BASE[0] = self.ctx.base_dir  # Cソース(kumu)を探すプロジェクト
+        FFI_BASE[0] = self.ctx.base_dir  # Cソース(kumu)を探すプロジェクト
         self.load_program(program, self.globals)
         results = []
         for s in program:
@@ -524,11 +524,11 @@ class Interpreter:
         while True:
             if isinstance(v, Action):
                 if v.upos:  # ライブラリの関数が作った動作: その関数を呼んだ場所
-                    old, _CALL.pos = call_pos(), v.upos
+                    old, CALL_STATE.pos = call_pos(), v.upos
                     try:
                         v = v.perform(self)
                     finally:
-                        _CALL.pos = old
+                        CALL_STATE.pos = old
                 else:
                     v = v.perform(self)
                 if not isinstance(v, ACTION_TYPES):
@@ -596,7 +596,7 @@ class Interpreter:
     def run_do(self, stmts: list, i: int, env: Env, line: int) -> Any:
         """手順の i 番目からを行う。「した 結果」は連鎖に、途中の文は「それから」に置きかえる"""
         s = stmts[i]
-        runs = [r for r in collect_runs(s, []) if not self._has(env, _run_key(r))]
+        runs = [r for r in collect_runs(s, []) if not self._has(env, run_key(r))]
         if runs and runs[0].unwrap:
             r = runs[0]
             m = self.eval(r.call, env)
@@ -606,7 +606,7 @@ class Interpreter:
                 if not ok:
                     return Pure(add_trace(x, r))  # 手順はここで終わり、失敗(無)を結果にする
                 local = Env(env)
-                local.vars[_run_key(r)] = x
+                local.vars[run_key(r)] = x
                 return self.run_do(stmts, i, local, line)
 
             if isinstance(m, ACTION_TYPES):
@@ -620,7 +620,7 @@ class Interpreter:
 
             def k(v: Any) -> Any:
                 local = Env(env)
-                local.vars[_run_key(r)] = v
+                local.vars[run_key(r)] = v
                 return self.run_do(stmts, i, local, line)
 
             return self.chain(m, k, r.line)
@@ -820,7 +820,7 @@ class Interpreter:
 
             return self.chain(m, k, node.line)
         if isinstance(node, Run):
-            key = _run_key(node)
+            key = run_key(node)
             e: Env | None = env
             while e is not None:
                 if key in e.vars:
@@ -870,11 +870,11 @@ class Interpreter:
                 raise SuruError(f"「{self.format(v)}」は「{node.fname}」のどの定義にも当てはまりません", node.line)
             raise SuruError(f"「{self.format(v)}」はどの場合にも当てはまりません", node.line)
         if isinstance(node, Each):
-            return _list(self.eval(node.target, env), "「の それぞれ」の前", node.line)
+            return need_list(self.eval(node.target, env), "「の それぞれ」の前", node.line)
         if isinstance(node, Not):
             return not self.truth(node.operand, env, DENAI)
         if isinstance(node, Neg):
-            return -_num(self.eval(node.operand, env), None)
+            return -need_num(self.eval(node.operand, env), None)
         if isinstance(node, BinOp) and node.op in (KW_KATSU, KW_MATAHA):
             # 左が決まれば右は計算しない
             left = self.truth(node.left, env, node.op)
@@ -992,11 +992,11 @@ class Interpreter:
             return self.dispatch(fn, args, line)
         if fn.lib and is_user_pos(line):
             # 自分のプログラムからライブラリの関数を呼ぶ: その中の実行時エラーは、ここの位置で出す(#154)
-            old, _CALL.pos = call_pos(), line
+            old, CALL_STATE.pos = call_pos(), line
             try:
                 return self.call_function(fn, args, line)
             finally:
-                _CALL.pos = old
+                CALL_STATE.pos = old
         return self.call_function(fn, args, line)
 
     def call_function(self, fn: Function, args: dict, line: int) -> Any:
@@ -1012,10 +1012,10 @@ class Interpreter:
         return result
 
 
-def _call_site() -> str:
+def call_site() -> str:
     """「呼出場所取得する」: 自分のプログラムからライブラリの関数を呼んでいる場所(「「計算.suru」の6行目 3文字目」。なければ空)"""
     p = call_pos()
-    return f"{_file_of(p)}{_where(p)}" if p else ""
+    return f"{file_of(p)}{position_text(p)}" if p else ""
 
 
 def run(source: str) -> list[Any]:

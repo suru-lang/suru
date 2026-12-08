@@ -100,10 +100,10 @@ class Pure:
 
 
 ACTION_TYPES = (Action, Pure)
-_OUT_LOCK = __import__("threading").Lock()  # 「表示する」の出力(スレッドから同時に書くとき)
+OUT_LOCK = __import__("threading").Lock()  # 「表示する」の出力(スレッドから同時に書くとき)
 
 
-def _write_stdout(text: str) -> None:
+def write_stdout(text: str) -> None:
     """「続表示する」: 改行を付けずに書いて、すぐ見えるように出す"""
     sys.stdout.write(text)
     sys.stdout.flush()
@@ -198,21 +198,21 @@ def format_value(v: Any, nested: bool = False, fmt: Any = None) -> str:
     return str(v)
 
 
-def _action_hint(v: Any) -> str:
+def action_hint(v: Any) -> str:
     if isinstance(v, ACTION_TYPES):
         return "。動作の結果を使うときは、「…してから」か、手順の中で「…した 結果」を使ってください"
     return ""
 
 
-def _num(v: Any, line: int | None) -> Any:
+def need_num(v: Any, line: int | None) -> Any:
     if isinstance(v, ACTION_TYPES):
-        raise SuruError(f"動作「{format_value(v)}」で計算しようとしました{_action_hint(v)}", line)
+        raise SuruError(f"動作「{format_value(v)}」で計算しようとしました{action_hint(v)}", line)
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         raise SuruError(f"数ではない値「{format_value(v)}」で計算しようとしました", line)
     return v
 
 
-def _list(v: Any, what: str, line: int | None) -> tuple:
+def need_list(v: Any, what: str, line: int | None) -> tuple:
     if not isinstance(v, tuple):
         raise SuruError(f"{what}はリストでなければなりません(「{format_value(v)}」が渡されました)", line)
     return v
@@ -230,7 +230,7 @@ def apply_op(op: str, a: Any, b: Any, line: int) -> Any:
         return {"<": a < b, ">": a > b, "<=": a <= b, ">=": a >= b}[op]
     if op == "+" and (isinstance(a, str) or isinstance(b, str)):
         return format_value(a) + format_value(b)
-    a, b = _num(a, line), _num(b, line)
+    a, b = need_num(a, line), need_num(b, line)
     if op == "+":
         return a + b
     if op == "-":
@@ -264,8 +264,8 @@ def get_prop(v: Any, name: str, line: int) -> Any:
     if name == "長さ":
         if isinstance(v, str):
             return len(v)
-        return len(_list(v, "「の 長さ」の前", line))
-    lst = _list(v, f"「の {name}」の前", line)
+        return len(need_list(v, "「の 長さ」の前", line))
+    lst = need_list(v, f"「の {name}」の前", line)
     if name == "残り":
         if not lst:
             raise SuruError("空のリストに「残り」はありません", line)

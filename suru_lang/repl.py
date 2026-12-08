@@ -168,9 +168,7 @@ class Repl:
         values = [s for s in program if not isinstance(s, (Define,) + TOP_LEVEL_ONLY)]
         try:
             types, sigs = session_types(old + program, ctx, values, list(dict.fromkeys(names)))
-        except Exception as e:  # suru_check は suru を別のモジュールとして読み込むので、名前で見分ける
-            if type(e).__name__ != "SuruError":
-                raise
+        except SuruError as e:
             raise SuruError(e.message, e.line) from None
         return {id(s): t for s, t in zip(values, types)}, sigs
 
@@ -294,9 +292,7 @@ class Repl:
 
         try:
             _, sigs = session_types(list(self.kept), self.interp.ctx.copy(), [], self.defined)
-        except Exception as e:
-            if type(e).__name__ != "SuruError":
-                raise
+        except SuruError:
             self.out("\n".join(self.defined))
             return
         self.out("\n".join(sigs))

@@ -14,8 +14,8 @@ from .paths import (
 from .errors import LIBRARY_SRCS, Pos, SOURCES, SuruError, module_error
 from .lexer import (
     DERIVE_SUFFIX, KW_EXTERN, KW_IMPORT, KW_IMPORT_POLITE, KW_IMPORT_TE, KW_MAIN_THREAD, KW_PROVISO, KW_TO, KW_TOWA,
-    KW_USE, KW_USE_POLITE, KW_WA, Line, MODULE_SEP, QUASI_MAX_DEPTH, QUASI_SUFFIX, Token, WO, _is_all_hiragana,
-    _is_hiragana, is_kw, join_module_names, nosep, split_lines,
+    KW_USE, KW_USE_POLITE, KW_WA, Line, MODULE_SEP, QUASI_MAX_DEPTH, QUASI_SUFFIX, Token, WO, is_all_hiragana,
+    is_hiragana, is_kw, join_module_names, nosep, split_lines,
 )
 from .nodes import (
     Define, Export, Extern, ExternLib, FFI_TYPES, Import, Module, ParseContext, Str, TOP_LEVEL_ONLY, TypeDef,
@@ -41,7 +41,7 @@ def _is_lib_path(path: str) -> bool:
     return os.path.dirname(os.path.abspath(path)) == os.path.abspath(LIB_DIR)
 
 
-def _qualify_type_names(nodes: list, ctx: ParseContext) -> None:
+def qualify_type_names(nodes: list, ctx: ParseContext) -> None:
     """型と形の名前は、ファイルごとに分ける。読み込んだファイル(lib/ のものを除く)の型「点」は、中では「点」、
     外では「部品内の点」が本当の名前。外でも、ほかのファイルの型とぶつからなければ「点」と書ける。
     字句の名前を本当の名前に置きかえる(ぶつかる名前を前置きなしで書いたらエラー)"""
@@ -127,7 +127,7 @@ def _local_names(nodes: list) -> set:
     return names
 
 
-def _prelude_line(nodes: list) -> int | None:
+def prelude_line(nodes: list) -> int | None:
     """基本(成否・有無)の名前を書いた最初の行(なければ None。基本.suru そのものなら None)"""
     if any(td is not None and td.name in PRELUDE_TYPES for td in map(try_parse_typedef, nodes)):
         return None
@@ -167,7 +167,7 @@ def module_names(module: Module) -> set:
     return names
 
 
-def _check_open_imports(statements: list) -> None:
+def check_open_imports(statements: list) -> None:
     """「読み込んで 使う」の2つのファイルに同じ名前があれば、自分で定義していない限りエラー"""
     own = {s.name for s in statements if isinstance(s, Define)}
     seen: dict[str, str] = {}
@@ -182,10 +182,10 @@ def _check_open_imports(statements: list) -> None:
                 seen[name] = s.module.name
 
 
-def _join_in_nodes(nodes: list, modules: set) -> None:
+def join_in_nodes(nodes: list, modules: set) -> None:
     for n in nodes:
         n.line.tokens = join_module_names(n.line.tokens, modules)
-        _join_in_nodes(inner_nodes(n), modules)
+        join_in_nodes(inner_nodes(n), modules)
 
 
 def inner_nodes(n: Node) -> list:
@@ -225,8 +225,8 @@ def expand_source(source: str, base_dir: str, path: str) -> str:
     return "\n".join(out) + "\n"
 
 
-def _has_quasi(nodes: list) -> bool:
-    return any(n.line.quasi is not None or n.line.derive is not None or _has_quasi(inner_nodes(n)) for n in nodes)
+def has_quasi(nodes: list) -> bool:
+    return any(n.line.quasi is not None or n.line.derive is not None or has_quasi(inner_nodes(n)) for n in nodes)
 
 
 def find_expander(name: str, modules: list, line: int, derive: bool = False) -> tuple:
@@ -381,11 +381,11 @@ def quasi_result(name: str, fname: str, v: Any, line: int) -> str:
 # True なら準クォートと導出を展開しない(文書を作るとき、#252)。展開の関数を動かさない。一番外の「以下は【道】です」と
 # 導出の行は除き、「x とは 以下の【SQL】です」は中身の文字列を x の本体にする(x は文書に出る)。
 # 展開の中だけで定義される名前は出ない(Go 版の SkipQuasi と同じ)
-_QUASI_SKIP = False
+QUASI_SKIP = False
 
 
 def _skip_quasi(nodes: list) -> list:
-    """_QUASI_SKIP のときの expand_quasi"""
+    """QUASI_SKIP のときの expand_quasi"""
     out: list = []
     for n in nodes:
         if n.line.derive is not None:
@@ -409,7 +409,7 @@ def _skip_quasi(nodes: list) -> list:
 def expand_quasi(nodes: list, modules: list, depth: int = 0, cache: dict | None = None, top: bool = True) -> list:
     """準クォートを、展開の関数が返した する のコードに置きかえる。一番外の「以下は【道】です」は文の並びに、
     「x とは 以下の【SQL】です」は x の式になる。展開したコードの中の準クォートも展開する"""
-    if _QUASI_SKIP:
+    if QUASI_SKIP:
         return _skip_quasi(nodes)
     cache = {} if cache is None else cache
     out: list = []
@@ -556,7 +556,7 @@ def _collect_c_struct(name: str, out: dict) -> None:
             _collect_c_struct(t, out)
 
 
-def _parse_extern_args(inner: list, lp: Token) -> list:
+def parse_extern_args(inner: list, lp: Token) -> list:
     """「（a と 0 と b）」の中: 引数の名前か整数を「と」でつないだもの"""
     def bad(t: Token) -> SuruError:
         return SuruError("外部の関数の引数の並びには、引数の名前か整数を「と」でつないで書きます(「（a と 0 と b）」)", t.line)
@@ -577,7 +577,7 @@ def _parse_extern_args(inner: list, lp: Token) -> list:
     return out
 
 
-def _attach_externs(statements: list) -> None:
+def attach_externs(statements: list) -> None:
     """外部の関数の定義に、同じファイルのライブラリと型の宣言(C の型)を付ける"""
     libs = [s.path for s in statements if isinstance(s, ExternLib)]
     main_thread = any(s.main_thread for s in statements if isinstance(s, ExternLib))
@@ -652,7 +652,7 @@ def _export_type(te: Any, e: Export, what: str) -> str:
     return "val"
 
 
-def _attach_exports(statements: list) -> None:
+def attach_exports(statements: list) -> None:
     """「以下は外部に出す関数です」の行に、同じファイルの型の宣言から C の型を付ける(#208、Go 版の attachExports と同じ)"""
     sigs = {s.name: s for s in statements if isinstance(s, TypeSig)}
     defs = {s.name: s for s in statements if isinstance(s, Define)}
@@ -820,7 +820,7 @@ def _project_file(file: str, ctx: ParseContext) -> str | None:
 
 def _load_path(path: str, name: str, ctx: ParseContext, line: int, prelude: bool = False) -> Module:
     stem = os.path.splitext(os.path.basename(path))[0]
-    if not stem or _is_all_hiragana(stem) or any(_is_hiragana(c) for c in stem) or any(c in stem for c in " 　「」『』（）()、。"):
+    if not stem or is_all_hiragana(stem) or any(is_hiragana(c) for c in stem) or any(c in stem for c in " 　「」『』（）()、。"):
         raise SuruError(f"「{stem}」はファイルの名前に使えません(名前と同じく漢字・カタカナ・英字で書いてください)", line)
     if path in ctx.modules:
         if ctx.modules[path] is None:

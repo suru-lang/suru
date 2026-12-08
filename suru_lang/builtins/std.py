@@ -12,14 +12,14 @@ from typing import TYPE_CHECKING, Any
 from ..errors import SuruError
 from ..lexer import GA, WO
 from ..loader import short_type_name
-from ..values import ACTION_TYPES, Action, Address, Builtin, Pure, Record, _list, _num, format_value
+from ..values import ACTION_TYPES, Action, Address, Builtin, Pure, Record, need_list, need_num, format_value
 
 if TYPE_CHECKING:  # 注釈にだけ使う名前
     from ..interp import Interpreter
 
 
 def _int(v: Any, what: str, line: int | None) -> int:
-    v = _num(v, line)
+    v = need_num(v, line)
     if isinstance(v, float) and v.is_integer():
         v = int(v)
     if not isinstance(v, int):
@@ -27,7 +27,7 @@ def _int(v: Any, what: str, line: int | None) -> int:
     return v
 
 
-def _str(v: Any, what: str, line: int | None) -> str:
+def need_str(v: Any, what: str, line: int | None) -> str:
     if not isinstance(v, str):
         raise SuruError(f"{what}は文字列でなければなりません(「{format_value(v)}」が渡されました)", line)
     return v
@@ -40,11 +40,11 @@ def _seq(v: Any, what: str, line: int | None) -> Any:
 
 
 def _floor(it: Any, a: dict, line: int | None) -> Any:
-    return math.floor(_num(a[WO], line))
+    return math.floor(need_num(a[WO], line))
 
 
 def _sqrt(it: Any, a: dict, line: int | None) -> Any:
-    x = _num(a[WO], line)
+    x = need_num(a[WO], line)
     if x < 0:
         raise SuruError(f"負の数「{format_value(x)}」の平方根は求められません", line)
     r = math.sqrt(x)
@@ -80,46 +80,46 @@ def _nth(it: Any, a: dict, line: int | None) -> Any:
 def _contains(it: Any, a: dict, line: int | None) -> bool:
     xs = _seq(a[GA], "「含有である」の「が」", line)
     if isinstance(xs, str):
-        return _str(a[WO], "文字列の「含有である」の「を」", line) in xs
+        return need_str(a[WO], "文字列の「含有である」の「を」", line) in xs
     return a[WO] in xs
 
 
 def _split(it: Any, a: dict, line: int | None) -> tuple:
-    s = _str(a[WO], "「分割する」の「を」", line)
-    sep = _str(a["で"], "「分割する」の「で」", line)
+    s = need_str(a[WO], "「分割する」の「を」", line)
+    sep = need_str(a["で"], "「分割する」の「で」", line)
     if not sep:
         raise SuruError("「分割する」の「で」に空の文字列は使えません(1文字ずつにするには「文字分解する」)", line)
     return tuple(s.split(sep))
 
 
 def _text_join(it: Any, a: dict, line: int | None) -> str:
-    xs = _list(a[WO], "「結合する」の「を」", line)
-    sep = _str(a["で"], "「結合する」の「で」", line)
-    return sep.join(_str(x, "「結合する」のリストの要素", line) for x in xs)
+    xs = need_list(a[WO], "「結合する」の「を」", line)
+    sep = need_str(a["で"], "「結合する」の「で」", line)
+    return sep.join(need_str(x, "「結合する」のリストの要素", line) for x in xs)
 
 
 def _replace(it: Any, a: dict, line: int | None) -> str:
-    s = _str(a[WO], "「置換する」の「を」", line)
-    old = _str(a["から"], "「置換する」の「から」", line)
+    s = need_str(a[WO], "「置換する」の「を」", line)
+    old = need_str(a["から"], "「置換する」の「から」", line)
     if not old:
         raise SuruError("「置換する」の「から」に空の文字列は使えません", line)
-    return s.replace(old, _str(a["へ"], "「置換する」の「へ」", line))
+    return s.replace(old, need_str(a["へ"], "「置換する」の「へ」", line))
 
 
 def _str_fn(name: str, f: Any) -> Builtin:
-    return Builtin(name, [(WO, True)], lambda it, a, line: f(_str(a[WO], f"「{name}」の「を」", line)))
+    return Builtin(name, [(WO, True)], lambda it, a, line: f(need_str(a[WO], f"「{name}」の「を」", line)))
 
 
 def _affix(name: str, f: Any) -> Builtin:
     return Builtin(name, [(GA, True), ("で", True)],
-                   lambda it, a, line: f(_str(a[GA], f"「{name}」の「が」", line), _str(a["で"], f"「{name}」の「で」", line)))
+                   lambda it, a, line: f(need_str(a[GA], f"「{name}」の「が」", line), need_str(a["で"], f"「{name}」の「で」", line)))
 
 
 # 直列化: 値をバイト列にする(プロセスどうしで値を渡すため)。runtime/suru_rt.c と同じ形式
 _SER_MAGIC = b"SURU\x01"
 
 
-def _serialize(v: Any, line: int) -> bytes:
+def serialize(v: Any, line: int) -> bytes:
     out = bytearray(_SER_MAGIC)
 
     def text(b: bytes) -> None:
@@ -161,8 +161,8 @@ def _serialize(v: Any, line: int) -> bytes:
     return bytes(out)
 
 
-def _deserialize(it: "Interpreter", v: Any, line: int) -> Any:
-    d = _bytes(v, "「復元する」の「を」", line)
+def deserialize(it: "Interpreter", v: Any, line: int) -> Any:
+    d = need_bytes(v, "「復元する」の「を」", line)
     pos = [0]
 
     def bad() -> SuruError:
@@ -290,7 +290,7 @@ def _fixed_serialize(v: Any, sample: Any, line: int) -> bytes:
 
 
 def _fixed_deserialize(v: Any, sample: Any, line: int) -> Any:
-    d = _bytes(v, "「固定復元する」の「を」", line)
+    d = need_bytes(v, "「固定復元する」の「を」", line)
     n = len(_fixed_kinds(sample, line)) * 8
     if len(d) != n:
         raise SuruError(f"バイト列の長さが見本の形と違います(形は {n} バイト、バイト列は {len(d)} バイト)", line)
@@ -322,13 +322,13 @@ def _sort_keys(keys: list, name: str, line: int) -> None:
 
 
 def _sort(it: Any, a: dict, line: int) -> tuple:
-    xs = _list(a[WO], "「整列する」の「を」", line)
+    xs = need_list(a[WO], "「整列する」の「を」", line)
     _sort_keys(list(xs), "整列する", line)
     return tuple(sorted(xs))
 
 
 def _sort_by(it: Any, a: dict, line: int) -> tuple:
-    xs = _list(a[WO], "「基準整列する」の「を」", line)
+    xs = need_list(a[WO], "「基準整列する」の「を」", line)
     keys = [it.apply(a["で"], [x], line) for x in xs]
     _sort_keys(keys, "基準整列する", line)
     order = sorted(range(len(xs)), key=lambda i: keys[i])  # 同じ基準なら元の順(安定)
@@ -356,21 +356,21 @@ STD_PRIMITIVES = [
     _str_fn("空白除去する", str.strip),
     _affix("先頭一致である", str.startswith),
     _affix("末尾一致である", str.endswith),
-    Builtin("バイト数にする", [(WO, True)], lambda it, a, line: len(_str(a[WO], "「バイト数にする」の「を」", line).encode("utf-8"))),
+    Builtin("バイト数にする", [(WO, True)], lambda it, a, line: len(need_str(a[WO], "「バイト数にする」の「を」", line).encode("utf-8"))),
     Builtin("文字にする", [(WO, True)], lambda it, a, line: _chr(a[WO], line)),
     Builtin("文字コードにする", [(WO, True)], lambda it, a, line: _ord(a[WO], line)),
     Builtin("試行する", [(WO, True), ("で", False)], lambda it, a, line: _try(a[WO], a.get("で"), line)),
     Builtin("後始末実行する", [(WO, True), ("で", True)], lambda it, a, line: _finally(a[WO], a["で"], line)),
     # バイト列と、外部の関数とのやりとり
-    Builtin("バイト列にする", [(WO, True)], lambda it, a, line: _str(a[WO], "「バイト列にする」の「を」", line).encode("utf-8")),
+    Builtin("バイト列にする", [(WO, True)], lambda it, a, line: need_str(a[WO], "「バイト列にする」の「を」", line).encode("utf-8")),
     Builtin("バイト列組立する", [(WO, True)], lambda it, a, line: _bytes_of_list(a[WO], line)),
-    Builtin("数列にする", [(WO, True)], lambda it, a, line: tuple(_bytes(a[WO], "「数列にする」の「を」", line))),
+    Builtin("数列にする", [(WO, True)], lambda it, a, line: tuple(need_bytes(a[WO], "「数列にする」の「を」", line))),
     Builtin("文字列にする", [(WO, True)], lambda it, a, line: _decode(a[WO], line)),
-    Builtin("バイト長にする", [(WO, True)], lambda it, a, line: len(_bytes(a[WO], "「バイト長にする」の「を」", line))),
+    Builtin("バイト長にする", [(WO, True)], lambda it, a, line: len(need_bytes(a[WO], "「バイト長にする」の「を」", line))),
     Builtin("番地にする", [(WO, True)], lambda it, a, line: Address(_addr_num(a[WO], line))),
-    Builtin("番地数値にする", [(WO, True)], lambda it, a, line: _signed_addr(_addr(a[WO], "「番地数値にする」の「を」", line).value)),
-    Builtin("直列化する", [(WO, True)], lambda it, a, line: _serialize(a[WO], line)),
-    Builtin("復元する", [(WO, True)], lambda it, a, line: _deserialize(it, a[WO], line)),
+    Builtin("番地数値にする", [(WO, True)], lambda it, a, line: signed_addr(need_addr(a[WO], "「番地数値にする」の「を」", line).value)),
+    Builtin("直列化する", [(WO, True)], lambda it, a, line: serialize(a[WO], line)),
+    Builtin("復元する", [(WO, True)], lambda it, a, line: deserialize(it, a[WO], line)),
     Builtin("固定直列化する", [(WO, True), ("で", True)], lambda it, a, line: _fixed_serialize(a[WO], a["で"], line)),
     Builtin("固定復元する", [(WO, True), ("で", True)], lambda it, a, line: _fixed_deserialize(a[WO], a["で"], line)),
     Builtin("バイト列取得する", [("から", True), (WO, True)], lambda it, a, line: _peek(a["から"], a[WO], line)),
@@ -380,7 +380,7 @@ STD_PRIMITIVES = [
     Builtin("失敗する", [(WO, True)], lambda it, a, line: _fail_action(a[WO], line)),
     # 環境(lib/環境.suru が使う)
     Builtin("引数取得する", [], lambda it, a, line: Action("引数取得する", lambda it2: tuple(PROGRAM_ARGS))),
-    Builtin("呼出場所取得する", [], lambda it, a, line: Pure(_interp._call_site())),
+    Builtin("呼出場所取得する", [], lambda it, a, line: Pure(_interp.call_site())),
     Builtin("終了する", [(WO, True)], lambda it, a, line: _exit_action(a[WO], line)),
     # ビット演算(整数を2の補数の並びとして扱う)
     Builtin("ビット積にする", [(WO, True), ("で", True)], lambda it, a, line: _bit_op("ビット積にする", a, line, lambda x, y: x & y)),
@@ -407,8 +407,8 @@ def _shift(name: str, a: dict, line: int, op: Any) -> int:
 
 def _bytes_xor(v: Any, k: Any, line: int) -> bytes:
     """「b を 鍵 で バイト列排他和にする」: b の各バイトと、鍵を繰り返したものとの排他的論理和"""
-    b = _bytes(v, "「バイト列排他和にする」の「を」", line)
-    key = _bytes(k, "「バイト列排他和にする」の「で」", line)
+    b = need_bytes(v, "「バイト列排他和にする」の「を」", line)
+    key = need_bytes(k, "「バイト列排他和にする」の「で」", line)
     if not key:
         raise SuruError("「バイト列排他和にする」の「で」(鍵)が空のバイト列です", line)
     rep = (key * (len(b) // len(key) + 1))[:len(b)]
@@ -418,7 +418,7 @@ PROGRAM_ARGS: list[str] = []  # プログラムに渡した引数(「suru プロ
 
 
 def _exit_action(v: Any, line: int) -> Action:
-    n = _num(v, line)
+    n = need_num(v, line)
     if not isinstance(n, int) or not 0 <= n <= 255:
         raise SuruError(f"「{format_value(v)}」は終了コードではありません(0 から 255 までの整数です)", line)
 
@@ -429,13 +429,13 @@ def _exit_action(v: Any, line: int) -> Action:
     return Action("終了する", perform)
 
 
-def _bytes(v: Any, what: str, line: int) -> bytes:
+def need_bytes(v: Any, what: str, line: int) -> bytes:
     if not isinstance(v, bytes):
         raise SuruError(f"{what}はバイト列でなければなりません(「{format_value(v)}」が渡されました)", line)
     return v
 
 
-def _addr(v: Any, what: str, line: int) -> Address:
+def need_addr(v: Any, what: str, line: int) -> Address:
     if not isinstance(v, Address):
         raise SuruError(f"{what}は番地でなければなりません(「{format_value(v)}」が渡されました)", line)
     return v
@@ -452,18 +452,18 @@ def _bytes_of_list(v: Any, line: int) -> bytes:
 
 def _decode(v: Any, line: int) -> str:
     try:
-        return _bytes(v, "「文字列にする」の「を」", line).decode("utf-8")
+        return need_bytes(v, "「文字列にする」の「を」", line).decode("utf-8")
     except UnicodeDecodeError:
         raise SuruError("バイト列が UTF-8 の文字列ではありません", line) from None
 
 
-def _signed_addr(n: int) -> int:
+def signed_addr(n: int) -> int:
     """番地を C の intptr_t と同じ符号つきの数にする(コンパイルしたものと同じ値)"""
     return n - (1 << 64) if n >= 1 << 63 else n
 
 
 def _addr_num(v: Any, line: int) -> int:
-    n = _num(v, line)
+    n = need_num(v, line)
     if not isinstance(n, int) or not _b_ffi.MIN_COMPILED_INT <= n <= _b_ffi.MAX_COMPILED_INT:
         raise SuruError(f"「{format_value(v)}」は番地にできません(整数が必要です)", line)
     # 負の数は C と同じく2の補数の番地にする(-1 は (void *)-1。SQLITE_TRANSIENT や MAP_FAILED など)
@@ -471,8 +471,8 @@ def _addr_num(v: Any, line: int) -> int:
 
 
 def _peek(p: Any, n: Any, line: int) -> Action:
-    addr = _addr(p, "「バイト列取得する」の「から」", line)
-    k = _num(n, line)
+    addr = need_addr(p, "「バイト列取得する」の「から」", line)
+    k = need_num(n, line)
     if not isinstance(k, int) or k < 0:
         raise SuruError(f"「{format_value(n)}」は取得するバイト数ではありません", line)
 
@@ -486,8 +486,8 @@ def _peek(p: Any, n: Any, line: int) -> Action:
 
 
 def _poke(b: Any, p: Any, line: int) -> Action:
-    data = _bytes(b, "「書込する」の「を」", line)
-    addr = _addr(p, "「書込する」の「へ」", line)
+    data = need_bytes(b, "「書込する」の「を」", line)
+    addr = need_addr(p, "「書込する」の「へ」", line)
 
     def perform(it: "Interpreter") -> int:
         import ctypes
@@ -527,7 +527,7 @@ def _c_offset(v: Any, fn: str, line: int) -> int:
     return v
 
 
-def _c_encode(t: str, v: Any, what: str, line: int) -> bytes:
+def c_encode(t: str, v: Any, what: str, line: int) -> bytes:
     """する の値を C の型 t のバイト列にする(入らなければエラー)"""
     import struct
 
@@ -540,7 +540,7 @@ def _c_encode(t: str, v: Any, what: str, line: int) -> bytes:
         return data + b"\0"
     fmt, _, kind = C_SCALARS[t]
     if kind == "p":
-        return struct.pack("=" + fmt, _addr(v, what, line).value)
+        return struct.pack("=" + fmt, need_addr(v, what, line).value)
     if kind == "b":
         if not isinstance(v, bool):
             raise SuruError(f"{what}は真偽でなければなりません(「{format_value(v)}」が渡されました)", line)
@@ -575,7 +575,7 @@ def _c_decode(t: str, data: bytes, line: int) -> Any:
 
 def _mem_read(t: str, p: Any, off: Any, line: int) -> Action:
     fn = t + "読取する"
-    base = _addr(p, f"「{fn}」の「から」", line)
+    base = need_addr(p, f"「{fn}」の「から」", line)
     k = _c_offset(off, fn, line)
 
     def perform(it: "Interpreter") -> Any:
@@ -592,8 +592,8 @@ def _mem_read(t: str, p: Any, off: Any, line: int) -> Action:
 
 def _mem_write(t: str, v: Any, p: Any, off: Any, line: int) -> Action:
     fn = t + "書込する"
-    data = _c_encode(t, v, f"「{fn}」の「を」", line)
-    base = _addr(p, f"「{fn}」の「へ」", line)
+    data = c_encode(t, v, f"「{fn}」の「を」", line)
+    base = need_addr(p, f"「{fn}」の「へ」", line)
     k = _c_offset(off, fn, line)
 
     def perform(it: "Interpreter") -> int:
@@ -607,7 +607,7 @@ def _mem_write(t: str, v: Any, p: Any, off: Any, line: int) -> Action:
 
 
 def _addr_add(p: Any, n: Any, line: int) -> Address:
-    base = _addr(p, "「番地加算する」の「を」", line)
+    base = need_addr(p, "「番地加算する」の「を」", line)
     if isinstance(n, float) and n.is_integer():
         n = int(n)
     if isinstance(n, bool) or not isinstance(n, int) or not _b_ffi.MIN_COMPILED_INT <= n <= _b_ffi.MAX_COMPILED_INT:
@@ -707,10 +707,10 @@ def _cfield_name(f: CField) -> str:
 def _cshape_make(sample: Any, specs: Any, line: int) -> CShape:
     if not isinstance(sample, Record) or not sample.fields:
         raise SuruError(f"「C形作成する」の「を」はフィールドのある組でなければなりません(「{format_value(sample)}」が渡されました)", line)
-    specs = _list(specs, "「C形作成する」の「で」", line)
+    specs = need_list(specs, "「C形作成する」の「で」", line)
     if len(specs) != len(sample.fields):
         raise SuruError(f"C形の欄の数({len(specs)})が、見本のフィールドの数({len(sample.fields)})と違います", line)
-    fields = tuple(_cfield_spec(_str(s, "C形の欄", line), line) for s in specs)
+    fields = tuple(_cfield_spec(need_str(s, "C形の欄", line), line) for s in specs)
     for k, (f, x) in enumerate(zip(fields, sample.values), 1):
         _cfield_fits(f, x, k, line)
     return CShape(sample, fields)
@@ -768,7 +768,7 @@ def _cshape_put(s: CShape, x: Any, out: bytearray, at: int, line: int) -> None:
             if f.ctype == CSHAPE_STRUCT:
                 _cshape_put(f.inner, y, out, at + off + i * size, line)
             else:
-                data = _c_encode(f.ctype, y, f"{k}番目のフィールド「{x.fields[k - 1]}」", line)
+                data = c_encode(f.ctype, y, f"{k}番目のフィールド「{x.fields[k - 1]}」", line)
                 out[at + off + i * size:at + off + (i + 1) * size] = data
 
 
@@ -796,7 +796,7 @@ def _cshape_bytes(x: Any, shape: Any, line: int) -> bytes:
 
 
 def _cshape_from_bytes(b: Any, shape: Any, line: int) -> Record:
-    data = _bytes(b, "「C復元する」の「を」", line)
+    data = need_bytes(b, "「C復元する」の「を」", line)
     s = _cshape(shape, "「C復元する」の「で」", line)
     n = _cshape_layout(s, line)[0]
     if len(data) != n:
@@ -805,7 +805,7 @@ def _cshape_from_bytes(b: Any, shape: Any, line: int) -> Record:
 
 
 def _struct_read(p: Any, off: Any, shape: Any, line: int) -> Action:
-    base = _addr(p, "「構造体読取する」の「から」", line)
+    base = need_addr(p, "「構造体読取する」の「から」", line)
     k = _c_offset(off, "構造体読取する", line)
     s = _cshape(shape, "「構造体読取する」の「を」", line)
     n = _cshape_layout(s, line)[0]
@@ -822,7 +822,7 @@ def _struct_read(p: Any, off: Any, shape: Any, line: int) -> Action:
 def _struct_write(x: Any, p: Any, off: Any, shape: Any, line: int) -> Action:
     s = _cshape(shape, "「構造体書込する」の「に」", line)
     data = _cshape_bytes(x, s, line)
-    base = _addr(p, "「構造体書込する」の「へ」", line)
+    base = need_addr(p, "「構造体書込する」の「へ」", line)
     k = _c_offset(off, "構造体書込する", line)
 
     def perform(it: "Interpreter") -> int:
@@ -867,21 +867,21 @@ def _errno() -> int:
 
 
 def _abort(it: Any, a: dict, line: int) -> Any:
-    raise SuruError(_str(a[WO], "「中断する」の「を」", line), line)
+    raise SuruError(need_str(a[WO], "「中断する」の「を」", line), line)
 
 
 PRELUDE_PRIMITIVES = [
     Builtin("中断する", [(WO, True)], _abort),
-    Builtin("失敗説明する", [(WO, True), ("で", True)], lambda it, a, line: _interp._explain(it, a, line)),
-    Builtin("失敗詳細にする", [(WO, True)], lambda it, a, line: _interp._detail(it, a, line)),
-    Builtin("数値確認する", [(WO, True)], lambda it, a, line: _interp._number_check(it, a, line)),
-    Builtin("入力確認する", [(WO, False)], lambda it, a, line: _interp._input_check(it, a, line)),
-    Builtin("試算する", [(WO, True)], lambda it, a, line: _interp._calc_try(it, a, line)),
+    Builtin("失敗説明する", [(WO, True), ("で", True)], lambda it, a, line: _interp.explain_failure(it, a, line)),
+    Builtin("失敗詳細にする", [(WO, True)], lambda it, a, line: _interp.failure_detail_of(it, a, line)),
+    Builtin("数値確認する", [(WO, True)], lambda it, a, line: _interp.number_check(it, a, line)),
+    Builtin("入力確認する", [(WO, False)], lambda it, a, line: _interp.input_check(it, a, line)),
+    Builtin("試算する", [(WO, True)], lambda it, a, line: _interp.calc_try(it, a, line)),
 ]
 
 
 def _fail_action(v: Any, line: int) -> Action:
-    msg = _str(v, "「失敗する」の「を」", line)
+    msg = need_str(v, "「失敗する」の「を」", line)
 
     def perform(it: "Interpreter") -> Any:
         raise SuruError(msg, line)
@@ -940,14 +940,14 @@ def _finally(m: Any, cleanup: Any, line: int) -> Any:
 
 
 def _chr(v: Any, line: int) -> str:
-    n = _num(v, line)
+    n = need_num(v, line)
     if not isinstance(n, int) or not 0 <= n <= 0x10FFFF or 0xD800 <= n <= 0xDFFF:
         raise SuruError(f"「{format_value(v)}」は文字の番号ではありません", line)
     return chr(n)
 
 
 def _ord(v: Any, line: int) -> int:
-    s = _str(v, "「文字コードにする」の「を」", line)
+    s = need_str(v, "「文字コードにする」の「を」", line)
     if len(s) != 1:
         raise SuruError(f"「文字コードにする」の「を」は1文字の文字列です(「{s}」)", line)
     return ord(s)

@@ -387,7 +387,7 @@ class Extern:
     main_thread: bool = False  # 主スレッドで呼ぶ(同じファイルに「… を 主スレッドで 読み込む」がある)
     pointer: str = ""  # 「外部の（f）」なら、関数の番地を持つ引数の名前(C には渡さない)
     # 「外部の「f」（a と 0 と b）」なら、C に渡す引数の並び: ("引数", 定義の引数の番号) か ("定数", 整数)。
-    # 読んだときは ("名前", 名前) で、_attach_externs が番号にする。空なら定義の引数の順
+    # 読んだときは ("名前", 名前) で、attach_externs が番号にする。空なら定義の引数の順
     cargs: list = field(default_factory=list)
     # 値で渡す・返す C構造体(引数か値の型が「struct:時間」)の並び: 型 → [(フィールド名, C の型)]。入れ子も入れる(#241)
     structs: dict = field(default_factory=dict)
@@ -396,7 +396,7 @@ class Extern:
 @dataclass
 class Export:
     """「以下は外部に出す関数です」の中の1行「二倍する は 「nibai」」: 関数を他の言語から呼べる C の関数として出す(#208)。
-    params は定義の引数の順に C の型(FFI_TYPES の値)、result は値の C の型(void も)、action は値が動作か(_attach_exports が入れる)"""
+    params は定義の引数の順に C の型(FFI_TYPES の値)、result は値の C の型(void も)、action は値が動作か(attach_exports が入れる)"""
 
     name: str
     symbol: str
@@ -466,12 +466,12 @@ class ParseContext:
             if td.field_types is None:
                 continue
             if td.c_struct:
-                self.c_structs[td.name] = [(f, _parser._c_field_type(td, f, toks, tds, self)) for f, toks in td.field_types.items()]
+                self.c_structs[td.name] = [(f, _parser.c_field_type(td, f, toks, tds, self)) for f, toks in td.field_types.items()]
                 continue
             self.field_types[td.name] = {f: _parser.parse_type_all(toks, td.line) for f, toks in td.field_types.items()}
         for td in tds:
             if td.c_struct:
-                _parser._check_c_struct_cycle(td.name, self.c_structs, [], td.line)
+                _parser.check_c_struct_cycle(td.name, self.c_structs, [], td.line)
                 # する の中ではふつうの組: 整数は 数、単精度・小数 は 小数(#241)
                 self.field_types[td.name] = {
                     f: TypeName(_parser.C_STRUCT_VALUE_TYPES.get(t, t), []) for f, t in self.c_structs[td.name]}

@@ -127,7 +127,7 @@ def libdir(tmp_path):
 
 
 def test_Cの構造体と同じ並び_インタプリタ(libdir):
-    suru._FFI_LIBS.clear()
+    suru.FFI_LIBS.clear()
     assert interpreted(C_PROGRAM, str(libdir)) == C_EXPECTED
 
 

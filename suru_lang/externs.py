@@ -277,7 +277,7 @@ def expand_externs(lines: list[Line]) -> list[Line]:
 
 def flatten(node: Node) -> list[Token]:
     """行とその深い行を1つのトークン列にする。行の切れ目には区切り(SEP)を入れる(場合分けで使う)"""
-    return _parser._with_children(node.line.tokens, node.children)
+    return _parser.with_children(node.line.tokens, node.children)
 
 
 # 後の層のモジュール。関数の中でだけ使うので、このモジュールを全部読んでから読み込む(読み込みが輪にならないように)

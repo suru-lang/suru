@@ -13,7 +13,7 @@ from .lexer import (
     KW_EXTERN, KW_GA, KW_HENSU, KW_HENSU_POLITE, KW_IF, KW_IJOU, KW_IKA_IO, KW_KA, KW_KATSU, KW_KUMI, KW_LAMBDA,
     KW_MATAHA, KW_NO, KW_PROVISO, KW_RETURN, KW_SEISHITSU, KW_SOREKARA, KW_THEN, KW_TO, KW_TOIU, KW_TOWA, KW_WA,
     Line, MATCH_CALL_MESSAGE, MODULE_SEP, PERIOD, PROPERTIES, PROVISO_INDENT_MESSAGE, RESULT, SHITA, SHITEKARA,
-    SURU, TEJUN, TEJUN_IO, TEST_LIB, Token, WO, _is_all_hiragana, hiragana_name_error, is_kw, is_part, is_predicate,
+    SURU, TEJUN, TEJUN_IO, TEST_LIB, Token, WO, is_all_hiragana, hiragana_name_error, is_kw, is_part, is_predicate,
     is_test_head, nosep, split_lines, split_sentences, strip_seps, test_head_name,
 )
 from .nodes import (
@@ -42,7 +42,7 @@ def merge_piped(args: dict, piped: Any, key: str = WO) -> dict:
 def to_pattern(node: Any, line: int) -> str | list[str]:
     """引数の名前: 「a」または「a と b」(リストを分解して受け取る)"""
     for v in node.items if isinstance(node, ListLit) else [node]:
-        if isinstance(v, Var) and not v.quoted and _is_all_hiragana(v.name) and v.name != "それぞれ":
+        if isinstance(v, Var) and not v.quoted and is_all_hiragana(v.name) and v.name != "それぞれ":
             raise hiragana_name_error(v.name, v.line)
     if isinstance(node, Var):
         return node.name
@@ -483,7 +483,7 @@ class ExprParser:
         if tok.kind == "WORD":
             if is_nullary(tok.value):
                 return PCtor(tok.value, [], tok.line)
-            if not tok.quoted and _is_all_hiragana(tok.value):
+            if not tok.quoted and is_all_hiragana(tok.value):
                 raise hiragana_name_error(tok.value, tok.line)
             return PBind(tok.value)
         if tok.kind in ("NUM", "STR"):
@@ -812,7 +812,7 @@ def parse_definition_head(tokens: list[Token], line: int) -> tuple[str, list, bo
             raise SuruError("述語は「…である」の形で定義してください(「…でない」は自動で使えます)", last.line)
         tokens = [Token("PART", GA, t.line) if is_kw(t, KW_GA) else t for t in tokens]
     for t in tokens:
-        if t.kind == "WORD" and not t.quoted and _is_all_hiragana(t.value) and t.value != "それぞれ":
+        if t.kind == "WORD" and not t.quoted and is_all_hiragana(t.value) and t.value != "それぞれ":
             raise hiragana_name_error(t.value, t.line)
     if last.kind == "WORD" and len(tokens) == 1:
         return last.value, [], False  # 値の定義: 「税率 とは 0.1」
@@ -987,7 +987,7 @@ def _index_of(raw: list[Token], tok: Token) -> int:
     return next(i for i, t in enumerate(raw) if t is tok)
 
 
-def _with_children(tokens: list[Token], children: list[Node]) -> list[Token]:
+def with_children(tokens: list[Token], children: list[Node]) -> list[Token]:
     """行のトークンに深い行を続ける。「以下の手順です」で終わる行なら、深い行(手順の文)を1つの DO トークンにする"""
     toks = nosep(tokens)
     if children and toks and toks[-1].kind == "KW" and toks[-1].value in IKA_WORDS:
@@ -1086,7 +1086,7 @@ def parse_statement(node: Node) -> Any:
             raise SuruError(f"「{sym}」は C の関数の名前ではありません", after_t[1].line)
         if sym.startswith(("rt_", "suru_")):
             raise SuruError(f"「{sym}」は「する」の実行時が使う名前なので、外部の関数にできません", after_t[1].line)
-        return Define(name, params, Extern(sym, after_t[1].line, cargs=_loader._parse_extern_args(after_t[3:-1], after_t[2])),
+        return Define(name, params, Extern(sym, after_t[1].line, cargs=_loader.parse_extern_args(after_t[3:-1], after_t[2])),
                       is_function, node.line.number)
     if (len(after_t) == 4 and after_t[0].kind == "WORD" and after_t[0].value == KW_EXTERN and not after_t[0].quoted
             and after_t[1].kind == "LP" and after_t[2].kind == "WORD" and after_t[3].kind == "RP" and not node.children):
@@ -1094,7 +1094,7 @@ def parse_statement(node: Node) -> Any:
         return Define(name, params, Extern("", after_t[2].line, pointer=after_t[2].value), is_function, node.line.number)
     if nosep(after):
         # 同じ行に本体がある: 深い行はその続き
-        body: Any = ExprParser(_with_children(after, node.children)).parse_all()
+        body: Any = ExprParser(with_children(after, node.children)).parse_all()
     else:
         if not node.children:
             raise SuruError("「とは」の後に本体が必要です", node.line.number)
@@ -1381,7 +1381,7 @@ def split_top_level(tokens: list[Token], value: str) -> list[list[Token]]:
 def _check_name(tok: Token) -> str:
     if tok.kind != "WORD":
         raise SuruError(f"名前に「{tok.value}」は使えません", tok.line)
-    if not tok.quoted and _is_all_hiragana(tok.value):
+    if not tok.quoted and is_all_hiragana(tok.value):
         raise hiragana_name_error(tok.value, tok.line)
     if tok.qualified:
         return tok.value
@@ -1403,7 +1403,7 @@ def _is_c_struct_word(tok: Token) -> bool:
     return tok.kind == "WORD" and tok.value == C_STRUCT and not tok.quoted
 
 
-def _c_field_type(td: TypeDef, field: str, toks: list[Token], tds: list, ctx: "ParseContext") -> str:
+def c_field_type(td: TypeDef, field: str, toks: list[Token], tds: list, ctx: "ParseContext") -> str:
     """C構造体のフィールドの型の字句を、C の型の名前(スカラーか C構造体の型)にする"""
     if len(toks) == 1 and toks[0].kind == "WORD":
         name = toks[0].value
@@ -1416,13 +1416,13 @@ def _c_field_type(td: TypeDef, field: str, toks: list[Token], tds: list, ctx: "P
                     f"(書けるのは {C_STRUCT_TYPES_TEXT})", toks[0].line if toks else td.line)
 
 
-def _check_c_struct_cycle(name: str, c_structs: dict, path: list, line: int) -> None:
+def check_c_struct_cycle(name: str, c_structs: dict, path: list, line: int) -> None:
     """C構造体が自分自身を(入れ子を通して)値で持つとエラー(大きさが決まらない)"""
     if name in path:
         raise SuruError(f"C構造体「{path[0]}」が自分自身をフィールドに持っています(番地 で指してください)", line)
     for _, t in c_structs.get(name, []):
         if t in c_structs:
-            _check_c_struct_cycle(t, c_structs, path + [name], line)
+            check_c_struct_cycle(t, c_structs, path + [name], line)
 
 
 def try_parse_typedef(node: Node) -> TypeDef | None:
@@ -1766,10 +1766,10 @@ def parse_program(source: str, ctx: ParseContext | None = None) -> list:
             imports[id(n)] = Import(_loader.load_module(target[0], ctx, n.line.number), n.line.number, target[1])
     prelude = None
     if not ctx.in_prelude and not any(isinstance(i, Import) and i.module.path == PRELUDE_PATH for i in imports.values()):
-        line = _loader._prelude_line(nodes)
+        line = _loader.prelude_line(nodes)
         if line is not None:
             prelude = Import(_loader.load_prelude(ctx, line), line, True, auto=True)
-    if _loader._has_quasi(nodes):
+    if _loader.has_quasi(nodes):
         found = [i.module for i in imports.values() if isinstance(i, Import)]
         found += [m for m in ctx.session_modules if all(m.path != f.path for f in found)]
         nodes = _loader.expand_quasi(nodes, found, cache={"ctx": ctx, "nodes": nodes + ctx.session_nodes})
@@ -1784,8 +1784,8 @@ def parse_program(source: str, ctx: ParseContext | None = None) -> list:
     modules = ({i.module.name for i in imports.values() if isinstance(i, Import)} | ({PRELUDE_NAME} if prelude else set())
                | ({test_import.module.name} if test_import else set()))
     if modules:
-        _loader._join_in_nodes(nodes, modules)
-    _loader._qualify_type_names(nodes, ctx)
+        _loader.join_in_nodes(nodes, modules)
+    _loader.qualify_type_names(nodes, ctx)
     # 「3 と 4 の 点」を読むために、型の定義を先に集める(定義の順番は自由)
     tds = []
     for n in nodes:
@@ -1802,9 +1802,9 @@ def parse_program(source: str, ctx: ParseContext | None = None) -> list:
         if test_import is not None:
             statements.insert(1 if prelude is not None else 0, test_import)
         name_examples(statements)
-        _loader._check_open_imports(statements)
-        _loader._attach_externs(statements)
-        _loader._attach_exports(statements)
+        _loader.check_open_imports(statements)
+        _loader.attach_externs(statements)
+        _loader.attach_exports(statements)
         statements = attach_provisos(statements)
         body = [s for s in statements if not isinstance(s, (Import, ExternLib))]
         _interp.name_unwraps(body)

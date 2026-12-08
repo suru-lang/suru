@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, Any
 from ..paths import THREAD_NAME
 from ..errors import SuruError
 from ..lexer import WO
-from ..values import ACTION_TYPES, Action, Builtin, Record, _list, _num, format_value
-from .std import _deserialize, _serialize
+from ..values import ACTION_TYPES, Action, Builtin, Record, need_list, need_num, format_value
+from .std import deserialize, serialize
 
 if TYPE_CHECKING:  # 注釈にだけ使う名前
     from ..interp import Interpreter
@@ -140,7 +140,7 @@ def _thread_join(it: "Interpreter", a: dict, line: int) -> Any:
 
 def _pmap(it: "Interpreter", a: dict, line: int) -> Any:
     # 純粋な関数なので、順に計算しても結果は同じ(インタプリタは GIL で並列にならないので分けない)
-    return tuple(it.apply(a["で"], [x], line) for x in _list(a[WO], "「並列写像する」の「を」", line))
+    return tuple(it.apply(a["で"], [x], line) for x in need_list(a[WO], "「並列写像する」の「を」", line))
 
 
 def _ncpu(it: "Interpreter", a: dict, line: int) -> Any:
@@ -193,7 +193,7 @@ class _Chan:
             _Sched.cv.notify_all()
 
 
-class _PipeChan:
+class PipeChan:
     """パイプの通路: fork したプロセスどうしで値を渡す。値は直列化して、長さ(4 バイト)を前に付けて書く。
     1つのプロセスでは向きは1つ: 初めて送ったら読む口を、初めて受け取ったら書く口を閉じる
     (書く口がすべて閉じると、受け取る側は「閉じた」と分かる)。runtime/suru_rt.c と同じ"""
@@ -232,7 +232,7 @@ class _PipeChan:
         if self.closed or self.w == -1:
             raise SuruError("閉じた通路には送れません", line)
         self._open_end("w", "r", os.O_WRONLY, line)
-        d = _serialize(x, line)
+        d = serialize(x, line)
         data = len(d).to_bytes(4, "little") + d
         # 名前つきなら書く人が何人もいるので、1つの値を書き終えるまでほかの人を待たせる
         if self.path is not None:
@@ -274,7 +274,7 @@ class _PipeChan:
         d = self._read(n, line)
         if len(d) < n:
             raise SuruError("通路の値が途中で切れています", line)
-        return True, _deserialize(self.it, d, line)
+        return True, deserialize(self.it, d, line)
 
     def close(self) -> None:
         self._close("w")
@@ -300,7 +300,7 @@ def _fifo_chan(it: "Interpreter", p: Any, create: bool, line: int) -> Any:
             if create:
                 raise SuruError(f"『{p}』はすでにあり、名前つきの通路ではありません", line)
             raise SuruError(f"『{p}』は名前つきの通路ではありません", line)
-    return Record(CHAN_CTOR, CHAN_CTOR, (THREAD_FIELD,), (_PipeChan(it, p),))
+    return Record(CHAN_CTOR, CHAN_CTOR, (THREAD_FIELD,), (PipeChan(it, p),))
 
 
 def _fifo_del(p: Any, line: int) -> int:
@@ -313,15 +313,15 @@ def _fifo_del(p: Any, line: int) -> int:
     return 0
 
 
-def _need_chan(v: Any, what: str, line: int) -> _Chan:
-    if not (isinstance(v, Record) and v.ctor == CHAN_CTOR and isinstance(v.values[0], (_Chan, _PipeChan))):
+def need_chan(v: Any, what: str, line: int) -> _Chan:
+    if not (isinstance(v, Record) and v.ctor == CHAN_CTOR and isinstance(v.values[0], (_Chan, PipeChan))):
         raise SuruError(f"{what}は通路でなければなりません(「{format_value(v)}」が渡されました)", line)
     return v.values[0]
 
 
 def _chan_new(it: "Interpreter", a: dict, line: int) -> Any:
     def perform(it2: "Interpreter") -> Any:
-        cap = _num(a["で"], line)
+        cap = need_num(a["で"], line)
         if not isinstance(cap, int) or isinstance(cap, bool) or cap < 0:
             raise SuruError(f"「{format_value(a['で'])}」は通路の容量ではありません(0 以上の整数)", line)
         return Record(CHAN_CTOR, CHAN_CTOR, (THREAD_FIELD,), (_Chan(cap),))
@@ -330,7 +330,7 @@ def _chan_new(it: "Interpreter", a: dict, line: int) -> Any:
 
 def _chan_recv(it: "Interpreter", a: dict, line: int) -> Any:
     def perform(it2: "Interpreter") -> Any:
-        ok, x = _need_chan(a["から"], "「通路受信する」の「から」", line).take(line)
+        ok, x = need_chan(a["から"], "「通路受信する」の「から」", line).take(line)
         if not ok:
             raise SuruError("通路は閉じていて、もう値がありません", line)
         return x
@@ -339,14 +339,14 @@ def _chan_recv(it: "Interpreter", a: dict, line: int) -> Any:
 
 def _chan_close(it: "Interpreter", a: dict, line: int) -> Any:
     def perform(it2: "Interpreter") -> Any:
-        _need_chan(a[WO], "「通路閉鎖する」の「を」", line).close()
+        need_chan(a[WO], "「通路閉鎖する」の「を」", line).close()
         return a[WO]
     return Action("通路閉鎖する", perform)
 
 
 def _chan_each(it: "Interpreter", a: dict, line: int) -> Any:
     def perform(it2: "Interpreter") -> Any:
-        c = _need_chan(a[WO], "「通路処理する」の「を」", line)
+        c = need_chan(a[WO], "「通路処理する」の「を」", line)
         k = 0
         while True:
             ok, x = c.take(line)
@@ -430,7 +430,7 @@ def _locked(it: "Interpreter", a: dict, line: int) -> Any:
 
 def _slot_new(it: "Interpreter", a: dict, line: int) -> Any:
     def perform(it2: "Interpreter") -> Any:
-        n = _num(a["で"], line)
+        n = need_num(a["で"], line)
         if not isinstance(n, int) or isinstance(n, bool) or n < 1:
             raise SuruError(f"「{format_value(a['で'])}」は枠の数ではありません(1 以上の整数)", line)
         return _handle("枠", _Gate(n))
@@ -477,7 +477,7 @@ THREAD_PRIMITIVES = [
     Builtin("コア数取得する", [], _ncpu),
     Builtin("通路作成する", [("で", True)], _chan_new),
     Builtin("プロセス間通路作成する", [], lambda it, a, line: Action(
-        "プロセス間通路作成する", lambda it2: Record(CHAN_CTOR, CHAN_CTOR, (THREAD_FIELD,), (_PipeChan(it2),)))),
+        "プロセス間通路作成する", lambda it2: Record(CHAN_CTOR, CHAN_CTOR, (THREAD_FIELD,), (PipeChan(it2),)))),
     Builtin("名前つき通路作成する", [(WO, True)], lambda it, a, line: Action(
         "名前つき通路作成する", lambda it2: _fifo_chan(it2, a[WO], True, line))),
     Builtin("名前つき通路接続する", [(WO, True)], lambda it, a, line: Action(
@@ -485,7 +485,7 @@ THREAD_PRIMITIVES = [
     Builtin("名前つき通路削除する", [(WO, True)], lambda it, a, line: Action(
         "名前つき通路削除する", lambda it2: _fifo_del(a[WO], line))),
     Builtin("通路送信する", [(WO, True), ("へ", True)],
-            lambda it, a, line: Action("通路送信する", lambda it2: _need_chan(a["へ"], "「通路送信する」の「へ」", line).send(a[WO], line))),
+            lambda it, a, line: Action("通路送信する", lambda it2: need_chan(a["へ"], "「通路送信する」の「へ」", line).send(a[WO], line))),
     Builtin("通路受信する", [("から", True)], _chan_recv),
     Builtin("通路閉鎖する", [(WO, True)], _chan_close),
     Builtin("通路処理する", [(WO, True), ("で", True)], _chan_each),

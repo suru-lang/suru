@@ -199,11 +199,11 @@ def document_file(path: str) -> dict:
     ctx = ParseContext(base_dir=os.path.dirname(os.path.abspath(path)), path=path)
     # 文書に要るのは定義と注釈だけなので、準クォートは展開しない(clang のない Read the Docs でも作れる、#252)
     pass  # (ほかのモジュールの名前を書きかえる)
-    saved, _loader._QUASI_SKIP = _loader._QUASI_SKIP, True
+    saved, _loader.QUASI_SKIP = _loader.QUASI_SKIP, True
     try:
         program = parse_program(source, ctx)
     finally:
-        _loader._QUASI_SKIP = saved
+        _loader.QUASI_SKIP = saved
     d = document(source, program, private_names(program))
     d["file"] = path
     d["module"] = os.path.basename(path)[: -len(".suru")] if path.endswith(".suru") else os.path.basename(path)

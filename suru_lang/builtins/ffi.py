@@ -13,8 +13,8 @@ from ..nodes import Define, ListLit, ParseContext, Str
 from ..parser import parse_program
 from ..loader import C_STRUCT_FFI, PROJECT_CONFIG, find_packages, kumu_home
 from ..values import ACTION_TYPES, Action, Address, Builtin, FUNCTION_TYPES, Record, format_value
-from .std import C_SCALARS, STD_PRIMITIVES, _addr, _c_encode, _serialize, _signed_addr, _str
-from .thread import THREAD_PRIMITIVES, _PipeChan, _need_chan
+from .std import C_SCALARS, STD_PRIMITIVES, need_addr, c_encode, serialize, signed_addr, need_str
+from .thread import THREAD_PRIMITIVES, PipeChan, need_chan
 
 if TYPE_CHECKING:  # 注釈にだけ使う名前
     from ..interp import Interpreter
@@ -27,14 +27,14 @@ if TYPE_CHECKING:  # 注釈にだけ使う名前
 
 INT64_MIN, INT64_MAX = -(1 << 63), (1 << 63) - 1
 MIN_COMPILED_INT, MAX_COMPILED_INT = -(1 << 62), (1 << 62) - 1  # コンパイルしたプログラムの整数の範囲
-_FFI_LIBS: dict = {}
+FFI_LIBS: dict = {}
 
 
 _NO_PKGCONFIG_LIBS = {"c", "m", "pthread", "dl", "rt"}  # どこにでもある C のライブラリ
-_PKGCONFIG_CACHE: dict[str, str] = {}
+PKGCONFIG_CACHE: dict[str, str] = {}
 
 
-def _pkgconfig_libdir(name: str) -> str:
+def pkgconfig_libdir(name: str) -> str:
     """短い名前のライブラリ(lib名前.so・.dylib)があるフォルダを、pkg-config の「lib名前」か「名前」の
     libdir から探す(Homebrew の /opt/homebrew/lib など)。見つからなければ ""。Go 版の PkgConfigLibDir と同じ"""
     import shutil
@@ -42,8 +42,8 @@ def _pkgconfig_libdir(name: str) -> str:
 
     if name in _NO_PKGCONFIG_LIBS or "/" in name or "\\" in name:
         return ""
-    if name in _PKGCONFIG_CACHE:
-        return _PKGCONFIG_CACHE[name]
+    if name in PKGCONFIG_CACHE:
+        return PKGCONFIG_CACHE[name]
     found = ""
     pc = next((shutil.which(c) for c in (os.environ.get("PKG_CONFIG", ""), "pkg-config", "pkgconf") if c and shutil.which(c)), None)
     if pc:
@@ -56,13 +56,13 @@ def _pkgconfig_libdir(name: str) -> str:
             if r.returncode == 0 and d and any(os.path.exists(os.path.join(d, f"lib{name}{ext}")) for ext in (".so", ".dylib", ".a")):
                 found = d
                 break
-    _PKGCONFIG_CACHE[name] = found
+    PKGCONFIG_CACHE[name] = found
     return found
 
 
 def _pkgconfig_lib_file(name: str) -> str | None:
     """pkg-config のフォルダにある lib名前 の共有ライブラリのファイル(なければ None)"""
-    d = _pkgconfig_libdir(name)
+    d = pkgconfig_libdir(name)
     for ext in (".dylib", ".so") if sys.platform == "darwin" else (".so", ".dylib"):
         if d and os.path.exists(os.path.join(d, f"lib{name}{ext}")):
             return os.path.join(d, f"lib{name}{ext}")
@@ -81,8 +81,8 @@ def _ffi_lib(path: str, line: int) -> Any:
     import ctypes
     import ctypes.util
 
-    if path in _FFI_LIBS:
-        return _FFI_LIBS[path]
+    if path in FFI_LIBS:
+        return FFI_LIBS[path]
     if sys.platform == "win32" and path in ("c", "m", "dl", "rt", "pthread"):
         path = "msvcrt"  # C の標準のライブラリは1つにまとまっている
     found = path if os.path.isabs(path) else ctypes.util.find_library(path) or _pkgconfig_lib_file(path) or _default_lib_file(path)
@@ -90,14 +90,14 @@ def _ffi_lib(path: str, line: int) -> Any:
         lib = ctypes.CDLL(found, use_errno=True)
     except OSError as e:
         raise SuruError(f"外部のライブラリ「{path}」を開けません({e})", line) from None
-    _FFI_LIBS[path] = lib
+    FFI_LIBS[path] = lib
     return lib
 
 
 # kumu の「Cソース」: プロジェクトと依存の C のソースを共有ライブラリにして、外部の関数を探すところに足す
 # (cmd/kumu/csrc.go と同じ設定を読む。作ったものは kumu_home()/C/ に置き、中身が同じなら作り直さない)
-_PROJECT_C: dict = {}  # プロジェクトのフォルダ → 開いたライブラリ(なければ None)
-_FFI_BASE = [""]  # 動かしているプログラムのフォルダ(Interpreter.run が決める)
+PROJECT_C: dict = {}  # プロジェクトのフォルダ → 開いたライブラリ(なければ None)
+FFI_BASE = [""]  # 動かしているプログラムのフォルダ(Interpreter.run が決める)
 
 
 def _config_strings(path: str) -> dict:
@@ -151,9 +151,9 @@ def _project_c_lib(base_dir: str, line: int) -> Any:
     root = _project_root(base_dir)
     if root is None:
         return None
-    if root in _PROJECT_C:
-        return _PROJECT_C[root]
-    _PROJECT_C[root] = None
+    if root in PROJECT_C:
+        return PROJECT_C[root]
+    PROJECT_C[root] = None
     dirs = [root] + [d for d in find_packages(root).values() if os.path.abspath(d) != root]
     units = []
     for d in dirs:
@@ -199,8 +199,8 @@ def _project_c_lib(base_dir: str, line: int) -> Any:
         if r.returncode != 0:
             raise SuruError(f"Cソースの共有ライブラリを作れませんでした:\n{r.stdout}{r.stderr}", line)
         os.replace(tmp, so)
-    _PROJECT_C[root] = ctypes.CDLL(so, use_errno=True)
-    return _PROJECT_C[root]
+    PROJECT_C[root] = ctypes.CDLL(so, use_errno=True)
+    return PROJECT_C[root]
 
 
 def _ffi_symbol(ext: Extern, line: int) -> Any:
@@ -210,12 +210,12 @@ def _ffi_symbol(ext: Extern, line: int) -> Any:
         lib = _ffi_lib(path, line)
         if hasattr(lib, ext.symbol):
             return getattr(lib, ext.symbol)
-    own = _project_c_lib(_FFI_BASE[0], line)
+    own = _project_c_lib(FFI_BASE[0], line)
     if own is not None and hasattr(own, ext.symbol):
         return getattr(own, ext.symbol)
-    if "\0プロセス" not in _FFI_LIBS:  # libc などリンク済みのもの(Windows では C の標準のライブラリ)
-        _FFI_LIBS["\0プロセス"] = ctypes.CDLL("msvcrt" if sys.platform == "win32" else None, use_errno=True)
-    proc = _FFI_LIBS["\0プロセス"]
+    if "\0プロセス" not in FFI_LIBS:  # libc などリンク済みのもの(Windows では C の標準のライブラリ)
+        FFI_LIBS["\0プロセス"] = ctypes.CDLL("msvcrt" if sys.platform == "win32" else None, use_errno=True)
+    proc = FFI_LIBS["\0プロセス"]
     if hasattr(proc, ext.symbol):
         return getattr(proc, ext.symbol)
     where = "・".join(f"「{p}」" for p in ext.libs) or "読み込んだライブラリ"
@@ -255,7 +255,7 @@ def _c_struct_arg(name: str, structs: dict, v: Any, what: str, line: int) -> Any
             setattr(out, f"f{i}", _c_struct_arg(t, structs, x, w, line))
             continue
         try:
-            _c_encode(t, x, w, line)  # 型と範囲を確かめる
+            c_encode(t, x, w, line)  # 型と範囲を確かめる
         except SuruError as e:
             if w not in e.message:
                 e.message = f"{w}: {e.message}"
@@ -422,7 +422,7 @@ _CB_TLS = __import__("threading").local()  # depth: 外部の関数を呼んで�
 
 
 def _cb_types(s: Any, fn: str, line: int) -> list:
-    s = _str(s, f"「{fn}」の「で」", line)
+    s = need_str(s, f"「{fn}」の「で」", line)
     words = s.split()
     out = []
     for i, w in enumerate(words):
@@ -491,7 +491,7 @@ def _cb_new(it: "Interpreter", f: Any, types: Any, ret: Any, line: int) -> Actio
     if not isinstance(f, FUNCTION_TYPES):
         raise SuruError(f"「呼び戻し番地作成する」の「を」は関数でなければなりません(「{format_value(f)}」が渡されました)", line)
     ts = _cb_types(types, "呼び戻し番地作成する", line)
-    r = _str(ret, "「呼び戻し番地作成する」の「に」", line)
+    r = need_str(ret, "「呼び戻し番地作成する」の「に」", line)
     if r not in CB_RET_TYPES:
         raise SuruError(f"「{r}」は呼び戻しの値の型ではありません(数・整数・小数・単精度・真偽・番地・無のどれかです)", line)
     rt = CB_RET_TYPES[r]
@@ -527,7 +527,7 @@ def _cb_new(it: "Interpreter", f: Any, types: Any, ret: Any, line: int) -> Actio
 def _cb_chan(sample: Any, chan: Any, types: Any, line: int) -> Action:
     import ctypes
 
-    c = _need_chan(chan, "「通路送り番地作成する」の「へ」", line)
+    c = need_chan(chan, "「通路送り番地作成する」の「へ」", line)
     ts = _cb_types(types, "通路送り番地作成する", line)
     if not isinstance(sample, Record) or len(sample.fields) != len(ts):
         raise SuruError(f"「通路送り番地作成する」の「を」は、フィールドが {len(ts)} 個の組でなければなりません(「{format_value(sample)}」が渡されました)", line)
@@ -537,7 +537,7 @@ def _cb_chan(sample: Any, chan: Any, types: Any, line: int) -> Action:
         ok = isinstance(x, bool) if t == "bool" else isinstance(x, str) if t == "str" else (isinstance(x, (int, float)) and not isinstance(x, bool))
         if not ok:
             raise SuruError(f"見本の{i}番目のフィールド「{format_value(x)}」は{want}でなければなりません(型は「{names[t]}」。番地は番地数値にした数で届きます)", line)
-    if not isinstance(c, _PipeChan) or c.path is not None or c.w < 0:
+    if not isinstance(c, PipeChan) or c.path is not None or c.w < 0:
         raise SuruError("「通路送り番地作成する」の通路は、プロセス間通路作成する で作って、まだ受け取っていない通路にします", line)
 
     def perform(it2: "Interpreter") -> Address:
@@ -554,8 +554,8 @@ def _cb_chan(sample: Any, chan: Any, types: Any, line: int) -> Action:
                 elif t == "str":
                     vals.append("" if x is None else x.decode("utf-8", "replace"))
                 else:
-                    vals.append(_signed_addr(x or 0) if t == "ptr" else x)
-            d = _serialize(Record(sample.ctor, sample.type_name, sample.fields, tuple(vals)), line)
+                    vals.append(signed_addr(x or 0) if t == "ptr" else x)
+            d = serialize(Record(sample.ctor, sample.type_name, sample.fields, tuple(vals)), line)
             data = len(d).to_bytes(4, "little") + d
             try:
                 while data:
@@ -571,7 +571,7 @@ def _cb_chan(sample: Any, chan: Any, types: Any, line: int) -> Action:
 
 
 def _cb_free(p: Any, line: int) -> Action:
-    a = _addr(p, "「呼び戻し解放する」の「を」", line)
+    a = need_addr(p, "「呼び戻し解放する」の「を」", line)
 
     def perform(it: "Interpreter") -> int:
         if a.value not in _CALLBACKS:

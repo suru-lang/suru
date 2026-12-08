@@ -102,7 +102,7 @@ def libdir(tmp_path):
         pytest.skip("C コンパイラがありません")
     (tmp_path / "cb.c").write_text(C_SOURCE, encoding="utf-8")
     subprocess.run([cc, "-shared", "-fPIC", "-o", str(tmp_path / "libcbt.so"), str(tmp_path / "cb.c"), "-lpthread"], check=True)
-    suru._FFI_LIBS.clear()
+    suru.FFI_LIBS.clear()
     return tmp_path
 
 

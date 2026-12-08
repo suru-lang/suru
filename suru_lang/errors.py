@@ -34,24 +34,24 @@ class Pos(int):
         return obj
 
 
-def _file_of(line: Any) -> str:
+def file_of(line: Any) -> str:
     """読み込んだファイルの中の位置なら「「部品.suru」の」(本体のファイルなら「」)"""
     src = getattr(line, "src", None)
     return f"「{os.path.basename(src)}」の" if src else ""
 
 
-def _where(line: int | None) -> str:
+def position_text(line: int | None) -> str:
     col = getattr(line, "col", None)
     return f"{line}行目 {col}文字目" if col else f"{line}行目"
 
 
 # 自分のプログラムから、ライブラリの関数を呼んでいる場所(#154。スレッドごと)。
 # ライブラリの中で実行時エラーになったら、この場所をエラーの位置にして、ライブラリの位置は添えるだけにする
-_CALL = __import__("threading").local()
+CALL_STATE = __import__("threading").local()
 
 
 def call_pos() -> Any:
-    return getattr(_CALL, "pos", None)
+    return getattr(CALL_STATE, "pos", None)
 
 
 def in_library(line: Any) -> bool:
@@ -72,18 +72,18 @@ class SuruError(Exception):
         if line and in_library(line):
             cp = call_pos()
             if cp:
-                self.lib_where = f"({_file_of(line)}{_where(line)})"
+                self.lib_where = f"({file_of(line)}{position_text(line)})"
                 line = cp
         self.line = line
         self.col = getattr(line, "col", None)
         self.message = message
-        super().__init__(f"{_file_of(line)}{_where(line)}: {message}{self.lib_where}" if line else message)
+        super().__init__(f"{file_of(line)}{position_text(line)}: {message}{self.lib_where}" if line else message)
 
 
 def module_error(e: Any, name: str, path: str, line: Any) -> "SuruError":
     """読み込んだファイルの中のエラー e を、読み込む行(line)のエラーにする。
     元のエラー(いちばん内側のファイルのもの)は origin に (道, エラー) で残す(--json で使う)"""
-    err = SuruError(f"「{name}{SOURCE_SUFFIX}」の{_where(e.line) if e.line else ''}: {e.message}", line)
+    err = SuruError(f"「{name}{SOURCE_SUFFIX}」の{position_text(e.line) if e.line else ''}: {e.message}", line)
     err.origin = getattr(e, "origin", None) or (getattr(e.line, "src", None) or path, e)
     return err
 
