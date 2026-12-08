@@ -17,7 +17,7 @@ from .doc import doc_command
 from .loader import expand_source
 from .values import apply_op
 from .builtins.std import PROGRAM_ARGS
-from .builtins.ffi import _FFI_BASE
+from .builtins.ffi import FFI_BASE
 from .interp import Interpreter, LIB_PRIMITIVES
 from .repl import (
     CHECK_FLAGS, COMPILE_FLAGS, DOC_FLAGS, EXPAND_FLAGS, FORMAT_FLAGS, GUIDE_FLAGS, GUIDE_URL, INTERPRETER_FLAGS,
@@ -79,9 +79,7 @@ def lint_binary() -> str | None:
             suru_compile.build(ll, tmp, "-O0")
             os.remove(ll)
             os.replace(suru_compile.exe_path(tmp), exe)
-        except Exception as e:  # suru_compile は suru を別のモジュールとして読み込むので、名前で見分ける
-            if type(e).__name__ != "SuruError" and not isinstance(e, OSError):
-                raise
+        except (SuruError, OSError):
             return None
         return exe if os.path.exists(exe) else None
     finally:
@@ -201,7 +199,7 @@ def run_tests(args: list[str]) -> int:
                  if not filters or any(x in test_label(d) or x in file for x in filters)]
         if not tests:
             continue
-        _FFI_BASE[0] = base_dir
+        FFI_BASE[0] = base_dir
         # lib/標準.suru などそのものの試験では、そのファイルの組み込みも使う(読み込んだときと同じ)
         interp.globals.vars.update((b.name, b) for b in LIB_PRIMITIVES.get(os.path.abspath(file), ()))
         interp.load_program(program, interp.globals)
@@ -260,9 +258,7 @@ def type_check(source: str, base_dir: str = ".", path: str = "", as_json: bool =
 
     try:
         check(source, base_dir, path)
-    except Exception as e:  # suru_check は suru を別のモジュールとして読み込むので、名前で見分ける
-        if type(e).__name__ != "SuruError":
-            raise
+    except SuruError as e:
         print(error_json(e, "型", path) if as_json else format_error(e, source), file=sys.stderr)
         return False
     return True

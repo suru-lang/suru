@@ -159,12 +159,12 @@ class Token:
         return f"{self.kind}:{self.value}{('/' + self.form) if self.form else ''}"
 
 
-def _is_hiragana(c: str) -> bool:
+def is_hiragana(c: str) -> bool:
     return "ぁ" <= c <= "ゟ"
 
 
-def _is_all_hiragana(word: str) -> bool:
-    return bool(word) and all(_is_hiragana(c) for c in word)
+def is_all_hiragana(word: str) -> bool:
+    return bool(word) and all(is_hiragana(c) for c in word)
 
 
 def hiragana_function_error(stem: str, line: int) -> SuruError:
@@ -201,7 +201,7 @@ def _classify_call(word: str, line: int) -> Token | None:
     for form in (DEARUKOTO, DEARU, DENAI, KOTO, SURU, "しましてから", SHITEKARA, "しまして", SHITE, "します", SHITA):
         if word.endswith(form) and len(word) > len(form):
             stem = word[: -len(form)]
-            if _is_all_hiragana(stem):
+            if is_all_hiragana(stem):
                 raise hiragana_function_error(stem, line)
             return call_token(stem, form, line)
     return None
@@ -235,7 +235,7 @@ def _classify(word: str, line: int, quoted: bool = False) -> list[Token]:
     # ただし助詞の直後がひらがなのとき(「へんかんする」など)は分けない。
     for p in PARTICLES:
         rest = word[len(p):]
-        if word.startswith(p) and rest and not _is_hiragana(rest[0]):
+        if word.startswith(p) and rest and not is_hiragana(rest[0]):
             if rest in (KW_RETURN, KW_HENSU, KW_HENSU_POLITE):
                 return [Token("PART", p, line), Token("KW", rest, line)]
             call = _classify_call(rest, line)
@@ -456,7 +456,7 @@ def _nfkc(c: str) -> str:
 
 
 def _char_class(c: str) -> str:
-    if _is_hiragana(c):
+    if is_hiragana(c):
         return "HIRA"
     n = _nfkc(c)
     if n.isascii() and n.isdigit():
@@ -612,7 +612,7 @@ def segment_run(pieces: list[tuple[str, bool, int]], line: int) -> list[Token]:
                         raise hiragana_function_error(stem, here)
                     raise SuruError(f"「{words[k]}」の前に関数名(漢字かカタカナ)が必要です", here)
                 name_tok = tokens.pop()
-                if _is_all_hiragana(name_tok.value + stem):
+                if is_all_hiragana(name_tok.value + stem):
                     raise hiragana_function_error(name_tok.value + stem, here)
                 tokens.append(call_token(name_tok.value + stem, words[k], name_tok.line))
                 words = words[k + 1 :]

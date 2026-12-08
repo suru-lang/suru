@@ -36,7 +36,7 @@ PROGRAM = "「部品」 を 読み込む\n数 を 二倍する は 数\nx を �
 
 
 def run(source: str, base_dir: pathlib.Path) -> list:
-    suru._PROJECT_C.clear()
+    suru.PROJECT_C.clear()
     it = suru.Interpreter(out=lambda s: None)
     it.ctx.base_dir = str(base_dir)
     return it.run(source)

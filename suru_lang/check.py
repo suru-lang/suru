@@ -33,7 +33,7 @@ from .nodes import (
 from .parser import TUPLE_TYPE, parse_program
 from .loader import short_type_name
 from .interp import (
-    BIND, LIB_PRIMITIVES, MAP, MAPPABLE, MONAD, SHOWABLE, TO_STRING, UNIT, UNWRAP_TYPES, _call_name, _run_key, collect_runs,
+    BIND, LIB_PRIMITIVES, MAP, MAPPABLE, MONAD, SHOWABLE, TO_STRING, UNIT, UNWRAP_TYPES, call_name, run_key, collect_runs,
 )
 
 # ---------------------------------------------------------------------------
@@ -1367,8 +1367,8 @@ class Checker:
         if isinstance(call, Call) and any(isinstance(a, Each) for a in call.args.values()):
             elem = TVar()
             self.expect(value, lst(elem), line, "「それぞれ … した 中身」の前")
-            return lst(self.unwrap_type(elem, target, None, line, name=_call_name(call)))
-        name = name or _call_name(call)
+            return lst(self.unwrap_type(elem, target, None, line, name=call_name(call)))
+        name = name or call_name(call)
         kind = next((t.name for t in (prune(value), prune(target)) if isinstance(t, TCon) and t.name in UNWRAP_TYPES),
                     UNWRAP_TYPES[0])
         inner = TVar()
@@ -1834,7 +1834,7 @@ class Checker:
         return True
 
     def infer_Run(self, node: Run, env: TEnv) -> Any:
-        t = env.lookup(_run_key(node))
+        t = env.lookup(run_key(node))
         if t is None and node.unwrap:
             return self.infer_Run_unwrap(node, env)
         if t is None:
@@ -1878,7 +1878,7 @@ class Checker:
         """手順の i 番目からの型。「した 結果」は連鎖に、途中の文は「それから」になる"""
         s = stmts[i]
         for r in collect_runs(s, []):
-            key = _run_key(r)
+            key = run_key(r)
             if env.lookup(key) is not None:
                 continue
             if r.unwrap:

@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, Any
 
 from ..errors import SuruError
 from ..lexer import WO
-from ..values import Action, Builtin, Record, _num, format_value
-from .std import _bytes, _str
+from ..values import Action, Builtin, Record, need_num, format_value
+from .std import need_bytes, need_str
 
 if TYPE_CHECKING:  # 注釈にだけ使う名前
     from ..interp import Interpreter
@@ -82,12 +82,12 @@ def _net_action(name: str, run: Any) -> Any:
 def _bind_addr(name: str, a: dict, line: int) -> tuple:
     """「ポート を アドレス に 待受開始する」の、アドレスの種類と待ち受けるアドレス(「に」がなければ 0.0.0.0。IPv6 のアドレスなら IPv6)"""
     import socket
-    port = _num(a[WO], line)
+    port = need_num(a[WO], line)
     if not isinstance(port, int) or not 0 <= port <= 65535:
         raise SuruError(f"「{format_value(a[WO])}」はポートの番号ではありません", line)
     if "に" not in a:
         return socket.AF_INET, ("0.0.0.0", port)
-    host = _str(a["に"], f"「{name}」の「に」", line)
+    host = need_str(a["に"], f"「{name}」の「に」", line)
     try:
         found = socket.getaddrinfo(host, port, socket.AF_UNSPEC, 0, 0, socket.AI_PASSIVE)
     except socket.gaierror as e:
@@ -112,13 +112,13 @@ def _listen(net: _Net, a: dict, line: int) -> int:
 
 def _connect(net: _Net, a: dict, line: int, name: str = "接続する") -> int:
     import socket
-    host = _str(a["に"], "「接続する」の「に」", line)
-    port = _num(a["で"], line)
+    host = need_str(a["に"], "「接続する」の「に」", line)
+    port = need_num(a["で"], line)
     if not isinstance(port, int) or not 0 <= port <= 65535:
         raise SuruError(f"「{format_value(a['で'])}」はポートの番号ではありません", line)
     limit = None  # 期限付き接続する の秒
     if WO in a:
-        limit = _num(a[WO], line)
+        limit = need_num(a[WO], line)
         if isinstance(limit, bool) or not limit > 0:
             raise SuruError(f"「{format_value(a[WO])}」は待つ秒数ではありません(0 より大きい数です)", line)
     try:
@@ -143,7 +143,7 @@ def _recv_line(net: _Net, a: dict, line: int) -> str:
 
 
 def _recv(net: _Net, a: dict, line: int) -> str:
-    n = _num(a[WO], line)
+    n = need_num(a[WO], line)
     if not isinstance(n, int) or n < 0:
         raise SuruError(f"「{format_value(a[WO])}」は受信するバイト数ではありません", line)
     return net.read(a["から"], line, lambda f: f.read(n)).decode("utf-8", "replace")
@@ -151,27 +151,27 @@ def _recv(net: _Net, a: dict, line: int) -> str:
 
 def _recv_bytes(net: _Net, a: dict, line: int) -> bytes:
     """「接続 から n を バイト列受信する」: n バイトまでをバイト列のまま(文字の途中で切れても壊さない)"""
-    n = _num(a[WO], line)
+    n = need_num(a[WO], line)
     if not isinstance(n, int) or n < 0:
         raise SuruError(f"「{format_value(a[WO])}」は受信するバイト数ではありません", line)
     return net.read(a["から"], line, lambda f: f.read(n))
 
 
 def _send(net: _Net, a: dict, line: int) -> int:
-    data = _str(a[WO], "「送信する」の「を」", line).encode("utf-8")
+    data = need_str(a[WO], "「送信する」の「を」", line).encode("utf-8")
     net.get(a["へ"], "接続", line).sendall(data)
     return len(data)
 
 
 def _send_bytes(net: _Net, a: dict, line: int) -> int:
-    data = _bytes(a[WO], "「バイト列送信する」の「を」", line)
+    data = need_bytes(a[WO], "「バイト列送信する」の「を」", line)
     net.get(a["へ"], "接続", line).sendall(data)
     return len(data)
 
 
 def _set_timeout(net: _Net, a: dict, line: int) -> int:
     """「接続 を 秒 で 待機時間設定する」: 受信・送信を待つ秒数(0 なら待ち続ける)"""
-    sec = _num(a["で"], line)
+    sec = need_num(a["で"], line)
     if isinstance(sec, bool) or sec < 0:
         raise SuruError(f"「{format_value(a['で'])}」は待つ秒数ではありません(0 以上の数です)", line)
     sock = net.get(a[WO], "接続", line)
@@ -211,10 +211,10 @@ def _udp_open(net: _Net, a: dict, line: int) -> int:
 def _udp_send(net: _Net, a: dict, line: int) -> int:
     """「バイト列 を 口 から ホスト に ポート で UDPバイト列送信する」: 1つの便りとして送る"""
     import socket
-    data = _bytes(a[WO], "「UDPバイト列送信する」の「を」", line)
+    data = need_bytes(a[WO], "「UDPバイト列送信する」の「を」", line)
     sock = net.get(a["から"], "UDPの口", line)
-    host = _str(a["に"], "「UDPバイト列送信する」の「に」", line)
-    port = _num(a["で"], line)
+    host = need_str(a["に"], "「UDPバイト列送信する」の「に」", line)
+    port = need_num(a["で"], line)
     if not isinstance(port, int) or not 0 <= port <= 65535:
         raise SuruError(f"「{format_value(a['で'])}」はポートの番号ではありません", line)
     try:
@@ -281,7 +281,7 @@ def _multicast(join: bool) -> Any:
         import struct
         name, part = ("マルチキャスト参加する", "に") if join else ("マルチキャスト離脱する", "から")
         sock = net.get(a[WO], "UDPの口", line)
-        text = _str(a[part], f"「{name}」の「{part}」", line)
+        text = need_str(a[part], f"「{name}」の「{part}」", line)
         try:
             group = ipaddress.ip_address(text)
         except ValueError:

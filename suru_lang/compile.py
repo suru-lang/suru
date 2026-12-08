@@ -27,13 +27,13 @@ import sys
 from typing import Any
 
 from .paths import data_path
-from .errors import JSON_FLAGS, LIBRARY_SRCS, SuruError, _file_of, _where, error_json, format_error, in_library, is_user_pos
+from .errors import JSON_FLAGS, LIBRARY_SRCS, SuruError, file_of, position_text, error_json, format_error, in_library, is_user_pos
 from .lexer import DENAI, HOLE, KW_IKA_EXPORT, KW_KATSU, KW_MATAHA, MODULE_SEP, RESULT, SURU, WO, is_predicate
 from .nodes import BinOp, Block, Call, Chain, Construct, Define, Do, Each, Export, Extern, Field, If, Import, Lambda, ListLit, Match, NamedConstruct, Neg, Not, Num, PBind, PCtor, PNamed, PSeq, PValue, ParseContext, Prop, Ref, Run, Str, TOP_LEVEL_ONLY, TraitDecl, TraitImpl, Update, Var
 from .parser import drop_tests, parse_program
 from .loader import C_STRUCT_FFI, first_line_of
-from .builtins.ffi import _pkgconfig_libdir
-from .interp import Interpreter, LIB_PRIMITIVES, _call_name, _run_key, collect_runs, has_pure_unwrap, is_top_unwrap_do
+from .builtins.ffi import pkgconfig_libdir
+from .interp import Interpreter, LIB_PRIMITIVES, call_name, run_key, collect_runs, has_pure_unwrap, is_top_unwrap_do
 from .repl import NO_CHECK_FLAGS
 
 RUNTIME = data_path("runtime", "suru_rt.c")
@@ -758,7 +758,7 @@ class Compiler:
             if self.ffi_decls.setdefault(ext.symbol, decl) != decl:
                 first = self.ffi_where[ext.symbol]
                 raise SuruError(f"外部の関数「{ext.symbol}」が違う型で2回宣言されています"
-                                  f"(もう1つは{_file_of(first)}{_where(first)})。"
+                                  f"(もう1つは{file_of(first)}{position_text(first)})。"
                                   "C の関数1つにつき、引数と値の型は1通りにそろえてください", ext.line)
             self.ffi_where.setdefault(ext.symbol, ext.line)
         fname = self.cstr(name)
@@ -1045,11 +1045,11 @@ class Compiler:
         return fg.call("i64", "@rt_chain_then", f"i64 {m}, i64 {k}, i32 {pos_of(node)}")
 
     def ex_Run(self, node: Run, sc: Scope, fg: FnGen) -> str:
-        key = _run_key(node)
+        key = run_key(node)
         if sc.lookup(key) is None and node.unwrap:
             # 関数の本体の「した 中身」: 失敗(無)ならその値を関数から返す
             v = self.ex(node.call, sc, fg)
-            x = fg.call("i64", "@rt_unwrap", f"i64 {v}, ptr {self.cstr(_call_name(node.call))}, i32 {pos_of(node)}")
+            x = fg.call("i64", "@rt_unwrap", f"i64 {v}, ptr {self.cstr(call_name(node.call))}, i32 {pos_of(node)}")
             b = fg.tmp()
             fg.emit(f"{b} = icmp eq i64 {x}, 0")
             early, cont = fg.new_label(), fg.new_label()
@@ -1073,17 +1073,17 @@ class Compiler:
     def do(self, stmts: list, i: int, sc: Scope, fg: FnGen, line: Any) -> str:
         """手順の i 番目からを行う。「した 結果」は連鎖に、途中の文は「それから」にする"""
         s = stmts[i]
-        runs = [r for r in collect_runs(s, []) if sc.lookup(_run_key(r)) is None]
+        runs = [r for r in collect_runs(s, []) if sc.lookup(run_key(r)) is None]
         if runs:
             r = runs[0]
             m = self.ex(r.call, sc, fg)
-            key = _run_key(r)
+            key = run_key(r)
             if r.unwrap:
                 def rest_u(local: Scope, kfg: FnGen) -> str:
                     return self.do(stmts, i, local, kfg, line)
 
                 k = self.closure("続き", [(WO, key)], rest_u, sc, fg, check_pred=False)
-                return fg.call("i64", "@rt_do_unwrap", f"i64 {m}, i64 {k}, ptr {self.cstr(_call_name(r.call))}, "
+                return fg.call("i64", "@rt_do_unwrap", f"i64 {m}, i64 {k}, ptr {self.cstr(call_name(r.call))}, "
                                                        f"ptr {self.cstr(r.fn)}, i32 {pos_of(r)}")
 
             def rest(local: Scope, kfg: FnGen) -> str:
@@ -1572,9 +1572,9 @@ def _standard_lib_dir(d: str) -> bool:
     return d in roots or (os.path.dirname(d) in roots and "-linux-" in os.path.basename(d))
 
 
-def _pkgconfig_link_flags(lib: str) -> list[str]:
+def pkgconfig_link_flags(lib: str) -> list[str]:
     """短い名前のライブラリを、pkg-config のフォルダから探す clang の引数(Go 版の pkgConfigLinkFlags と同じ)"""
-    d = _pkgconfig_libdir(lib)
+    d = pkgconfig_libdir(lib)
     if not d or _standard_lib_dir(d):
         return []
     if target_windows():
@@ -1793,7 +1793,7 @@ def link_flags(ll_path: str) -> list[str]:
                     if not target_windows():  # Windows の DLL は .exe と同じフォルダか PATH から探す
                         flags.append(f"-Wl,-rpath,{os.path.dirname(lib)}")
                 elif lib != "c" and not (target_windows() and lib in WINDOWS_NO_LIBS):
-                    flags += _pkgconfig_link_flags(lib) + [f"-l{lib}"]
+                    flags += pkgconfig_link_flags(lib) + [f"-l{lib}"]
     return flags
 
 

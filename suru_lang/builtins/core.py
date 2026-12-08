@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..errors import SuruError
 from ..lexer import WO
-from ..values import ACTION_TYPES, Action, Builtin, _OUT_LOCK, _action_hint, _list, _num, apply_op, format_value
+from ..values import ACTION_TYPES, Action, Builtin, OUT_LOCK, action_hint, need_list, need_num, apply_op, format_value
 
 if TYPE_CHECKING:  # 注釈にだけ使う名前
     from ..interp import Interpreter
@@ -45,18 +45,18 @@ def _b_apply(it: "Interpreter", a: dict, line: int) -> Any:
 
 
 def _b_filter(it: "Interpreter", a: dict, line: int) -> Any:
-    return tuple(x for x in _list(a["から"], "「選別する」の「から」", line) if it.apply(a["で"], [x], line))
+    return tuple(x for x in need_list(a["から"], "「選別する」の「から」", line) if it.apply(a["で"], [x], line))
 
 
 def _b_map(it: "Interpreter", a: dict, line: int) -> Any:
-    return tuple(it.apply(a["で"], [x], line) for x in _list(a[WO], "「写像する」の「を」", line))
+    return tuple(it.apply(a["で"], [x], line) for x in need_list(a[WO], "「写像する」の「を」", line))
 
 
 def _b_fold(it: "Interpreter", a: dict, line: int) -> Any:
     fn = a["で"]
     acc = a["から"]
     two = sum(1 for _, req in it.slots_of(fn, line) if req) >= 2
-    for x in _list(a[WO], "「畳み込みする」の「を」", line):
+    for x in need_list(a[WO], "「畳み込みする」の「を」", line):
         # 引数が2つ以上ある関数には2つの値として、1つの関数には「acc と x」のリストとして渡す
         acc = it.apply(fn, [acc, x] if two else [(acc, x)], line)
     return acc
@@ -67,7 +67,7 @@ def _show(it: "Interpreter", a: dict, line: int) -> Any:
 
     def perform(it2: "Interpreter") -> Any:
         text = it2.format(x)
-        with _OUT_LOCK:  # スレッドどうしで1行が混ざらないように
+        with OUT_LOCK:  # スレッドどうしで1行が混ざらないように
             it2.out(text)
         return x
 
@@ -79,7 +79,7 @@ def _show_cont(it: "Interpreter", a: dict, line: int) -> Any:
 
     def perform(it2: "Interpreter") -> Any:
         text = it2.format(x)
-        with _OUT_LOCK:
+        with OUT_LOCK:
             it2.write(text)
         return x
 
@@ -98,7 +98,7 @@ def _input(it: "Interpreter", a: dict, line: int) -> Any:
     return Action("入力する", perform)
 
 
-def _to_number(it: "Interpreter", a: dict, line: int) -> Any:
+def to_number(it: "Interpreter", a: dict, line: int) -> Any:
     v = a[WO]
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return v
@@ -109,11 +109,11 @@ def _to_number(it: "Interpreter", a: dict, line: int) -> Any:
                 return conv(text)
             except ValueError:
                 pass
-    raise SuruError(f"「{format_value(v)}」は数値にできません{_action_hint(v)}", line)
+    raise SuruError(f"「{format_value(v)}」は数値にできません{action_hint(v)}", line)
 
 
 def _run_all(it: "Interpreter", a: dict, line: int) -> Any:
-    acts = _list(a[WO], "「実行する」の「を」", line)
+    acts = need_list(a[WO], "「実行する」の「を」", line)
     for x in acts:
         if not isinstance(x, ACTION_TYPES):
             raise SuruError(f"「{format_value(x)}」は動作ではありません(「実行する」には動作のリストを渡してください)", line)
@@ -130,8 +130,8 @@ BUILTINS = [
     Builtin("続表示する", [(WO, True)], _show_cont),
     Builtin("入力する", [(WO, False)], _input),
     Builtin("実行する", [(WO, True)], _run_all),
-    Builtin("数値にする", [(WO, True)], _to_number),
-    Builtin("絶対値にする", [(WO, True)], lambda it, a, line: abs(_num(a[WO], line))),
+    Builtin("数値にする", [(WO, True)], to_number),
+    Builtin("絶対値にする", [(WO, True)], lambda it, a, line: abs(need_num(a[WO], line))),
     # a と b と c を 加算する / x を y に 加算する
     Builtin("加算する", [(WO, True), ("に", False)], _b_add),
     Builtin("乗算する", [(WO, True), ("に", False)], _b_mul),
@@ -140,8 +140,8 @@ BUILTINS = [
     # a を b で 除算する
     Builtin("除算する", [(WO, True), ("で", True)], lambda it, a, line: apply_op("/", a[WO], a["で"], line)),
     # x を リスト に 追加する(末尾へ) / x を リスト に 挿入する(先頭へ)
-    Builtin("追加する", [(WO, True), ("に", True)], lambda it, a, line: _list(a["に"], "「追加する」の「に」", line) + (a[WO],)),
-    Builtin("挿入する", [(WO, True), ("に", True)], lambda it, a, line: (a[WO],) + _list(a["に"], "「挿入する」の「に」", line)),
+    Builtin("追加する", [(WO, True), ("に", True)], lambda it, a, line: need_list(a["に"], "「追加する」の「に」", line) + (a[WO],)),
+    Builtin("挿入する", [(WO, True), ("に", True)], lambda it, a, line: (a[WO],) + need_list(a["に"], "「挿入する」の「に」", line)),
     # 関数 を 値 に 適用する
     Builtin("適用する", [(WO, True), ("に", False)], _b_apply),
     # リスト から 関数 で 選別する / リスト を 関数 で 写像する / リスト を 初期値 から 関数 で 畳み込みする
