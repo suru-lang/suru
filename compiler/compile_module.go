@@ -25,7 +25,7 @@ func (c *Compiler) module(program []Node, path string) *scope {
 	ini := c.initFg
 	for _, b := range mainLibPrimitives(path) {
 		g := c.newGlobal("gp")
-		v := ini.call("i64", "@rt_std", "ptr "+c.cstr(b.Name))
+		v := ini.call("i64", "@rt_std", "ptr "+c.stringConst(b.Name))
 		ini.emit(fmt.Sprintf("store i64 %s, ptr %s", v, g))
 		sc.set(b.Name, &binding{kind: "gconst", g: g})
 	}
@@ -75,7 +75,7 @@ func (c *Compiler) module(program []Node, path string) *scope {
 		if !ok {
 			continue
 		}
-		ini.call("void", "@rt_trait", "ptr "+c.cstr(decl.Name))
+		ini.call("void", "@rt_trait", "ptr "+c.stringConst(decl.Name))
 		type member struct {
 			name   string
 			params []Param
@@ -106,7 +106,7 @@ func (c *Compiler) module(program []Node, path string) *scope {
 			}
 			parts := paramParts(m.params)
 			ini.call("void", "@rt_trait_method", fmt.Sprintf("ptr %s, ptr %s, i32 %d, ptr %s, i32 %d, i32 %d, i64 %s",
-				c.cstr(decl.Name), c.cstr(m.name), len(parts), c.parts(parts), wo, woList, deflt))
+				c.stringConst(decl.Name), c.stringConst(m.name), len(parts), c.particleTable(parts), wo, woList, deflt))
 		}
 	}
 	for _, s := range program {
@@ -114,11 +114,11 @@ func (c *Compiler) module(program []Node, path string) *scope {
 		if !ok {
 			continue
 		}
-		t, ty := c.cstr(impl.Trait), c.cstr(impl.TypeName)
+		t, ty := c.stringConst(impl.Trait), c.stringConst(impl.TypeName)
 		ini.call("void", "@rt_impl", fmt.Sprintf("ptr %s, ptr %s, ptr null, i64 0", t, ty))
 		for _, d := range impl.Defs {
 			v := c.globalFunction(d, sc, ini)
-			ini.call("void", "@rt_impl", fmt.Sprintf("ptr %s, ptr %s, ptr %s, i64 %s", t, ty, c.cstr(d.Name), v))
+			ini.call("void", "@rt_impl", fmt.Sprintf("ptr %s, ptr %s, ptr %s, i64 %s", t, ty, c.stringConst(d.Name), v))
 		}
 	}
 	return sc
@@ -204,7 +204,7 @@ func (c *Compiler) exportWrappers(program []Node, sc *scope) {
 				"  store ptr %outlen, ptr %po")
 		}
 		lines = append(lines, fmt.Sprintf("  %%r = call i64 @rt_export(ptr %s, i32 %d, ptr %s, ptr %%s, ptr %s, i32 %d)",
-			b.g, n, c.cstr(codes), c.cstr(e.Name), posOf(e.Line)))
+			b.g, n, c.stringConst(codes), c.stringConst(e.Name), posOf(e.Line)))
 		switch e.Result {
 		case "void":
 			lines = append(lines, "  ret void")

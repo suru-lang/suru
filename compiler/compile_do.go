@@ -80,7 +80,7 @@ func isTopUnwrapDo(s Node) bool {
 	return false
 }
 
-func (c *Compiler) do(stmts []Node, i int, sc *scope, fg *fnGen, line Pos) string {
+func (c *Compiler) emitDo(stmts []Node, i int, sc *scope, fg *fnGen, line Pos) string {
 	s := stmts[i]
 	var runs []*Run
 	for _, r := range collectRuns(s, nil) {
@@ -90,13 +90,13 @@ func (c *Compiler) do(stmts []Node, i int, sc *scope, fg *fnGen, line Pos) strin
 	}
 	if len(runs) > 0 {
 		r := runs[0]
-		m := c.ex(r.Call, sc, fg)
+		m := c.emit(r.Call, sc, fg)
 		key := runKey(r)
-		rest := genBody(func(local *scope, kfg *fnGen) string { return c.do(stmts, i, local, kfg, line) })
+		rest := genBody(func(local *scope, kfg *fnGen) string { return c.emitDo(stmts, i, local, kfg, line) })
 		k := c.closure("続き", []Param{{Part: WO, Name: key}}, rest, sc, fg, false)
 		if r.Unwrap {
-			name := c.cstr(callName(r.Call))
-			return fg.call("i64", "@rt_do_unwrap", fmt.Sprintf("i64 %s, i64 %s, ptr %s, ptr %s, i32 %d", m, k, name, c.cstr(r.Fn), posOf(r.Line)))
+			name := c.stringConst(callName(r.Call))
+			return fg.call("i64", "@rt_do_unwrap", fmt.Sprintf("i64 %s, i64 %s, ptr %s, ptr %s, i32 %d", m, k, name, c.stringConst(r.Fn), posOf(r.Line)))
 		}
 		name := ""
 		if call, ok := r.Call.(*Call); ok {
@@ -110,26 +110,26 @@ func (c *Compiler) do(stmts []Node, i int, sc *scope, fg *fnGen, line Pos) strin
 				}
 			}
 		}
-		return fg.call("i64", "@rt_do_run", fmt.Sprintf("i64 %s, i64 %s, ptr %s, i32 %d", m, k, c.cstr(name), posOf(r.Line)))
+		return fg.call("i64", "@rt_do_run", fmt.Sprintf("i64 %s, i64 %s, ptr %s, i32 %d", m, k, c.stringConst(name), posOf(r.Line)))
 	}
 	if d, ok := s.(*Define); ok {
 		local := newScope(sc, fg)
 		if d.IsFunction {
 			c.localDefines([]*Define{d}, local, fg)
 		} else {
-			v := c.ex(d.Body, local, fg)
+			v := c.emit(d.Body, local, fg)
 			k := fg.newSlot()
 			fg.storeSlot(k, v)
 			local.set(d.Name, &binding{kind: "slot", owner: fg, slot: k})
 		}
-		return c.do(stmts, i+1, local, fg, line)
+		return c.emitDo(stmts, i+1, local, fg, line)
 	}
-	v := c.ex(s, sc, fg)
+	v := c.emit(s, sc, fg)
 	if i == len(stmts)-1 {
 		return v
 	}
-	after := genBody(func(local *scope, kfg *fnGen) string { return c.do(stmts, i+1, local, kfg, line) })
-	k := c.closure("続き", []Param{{Part: WO, Name: fmt.Sprintf("\x00捨てる%d", c.uid())}}, after, sc, fg, false)
+	after := genBody(func(local *scope, kfg *fnGen) string { return c.emitDo(stmts, i+1, local, kfg, line) })
+	k := c.closure("続き", []Param{{Part: WO, Name: fmt.Sprintf("\x00捨てる%d", c.nextID())}}, after, sc, fg, false)
 	sl := line
 	if l, ok := s.(Lined); ok {
 		sl = l.GetLine()

@@ -170,8 +170,8 @@ func (c *Compiler) filesTable() string {
 			lib = 1
 		}
 		libs = append(libs, fmt.Sprintf("i32 %d", lib))
-		names = append(names, "ptr "+c.cstr(pathBase(m.Path)))
-		g := fmt.Sprintf("@fs.%d", c.uid())
+		names = append(names, "ptr "+c.stringConst(pathBase(m.Path)))
+		g := fmt.Sprintf("@fs.%d", c.nextID())
 		c.globals = append(c.globals, fmt.Sprintf(`%s = private unnamed_addr constant [%d x i8] c"%s\00"`, g, len(m.Source)+1, irBytes(m.Source)))
 		srcs = append(srcs, "ptr "+g)
 	}
@@ -499,22 +499,22 @@ func newCompiler(ctx *ParseContext, source string) *Compiler {
 		globalCache: map[string]string{}, modules: map[string]*scope{}, ffiDecls: map[string]string{}, ffiWhere: map[string]Pos{}}
 }
 
-func (c *Compiler) uid() int {
+func (c *Compiler) nextID() int {
 	c.n++
 	return c.n
 }
 
-func (c *Compiler) cstr(s string) string {
+func (c *Compiler) stringConst(s string) string {
 	if name, ok := c.cstrings[s]; ok {
 		return name
 	}
-	name := fmt.Sprintf("@s.%d", c.uid())
+	name := fmt.Sprintf("@s.%d", c.nextID())
 	c.globals = append(c.globals, fmt.Sprintf(`%s = private unnamed_addr constant [%d x i8] c"%s\00"`, name, len(s)+1, irBytes(s)))
 	c.cstrings[s] = name
 	return name
 }
 
-func (c *Compiler) parts(parts []string) string {
+func (c *Compiler) particleTable(parts []string) string {
 	if len(parts) == 0 {
 		return "null"
 	}
@@ -526,13 +526,13 @@ func (c *Compiler) parts(parts []string) string {
 	if name, ok := c.partArrays[key]; ok {
 		return name
 	}
-	name := fmt.Sprintf("@p.%d", c.uid())
+	name := fmt.Sprintf("@p.%d", c.nextID())
 	c.globals = append(c.globals, fmt.Sprintf("%s = private unnamed_addr constant [%d x i32] [%s]", name, len(parts), key))
 	c.partArrays[key] = name
 	return name
 }
 
-func (c *Compiler) ptrs(names []string) string {
+func (c *Compiler) pointerTable(names []string) string {
 	if len(names) == 0 {
 		return "null"
 	}
@@ -540,10 +540,10 @@ func (c *Compiler) ptrs(names []string) string {
 	if name, ok := c.ptrArrays[key]; ok {
 		return name
 	}
-	name := fmt.Sprintf("@n.%d", c.uid())
+	name := fmt.Sprintf("@n.%d", c.nextID())
 	items := make([]string, len(names))
 	for i, x := range names {
-		items[i] = "ptr " + c.cstr(x)
+		items[i] = "ptr " + c.stringConst(x)
 	}
 	c.globals = append(c.globals, fmt.Sprintf("%s = private unnamed_addr constant [%d x ptr] [%s]", name, len(names), strings.Join(items, ", ")))
 	c.ptrArrays[key] = name
@@ -551,7 +551,7 @@ func (c *Compiler) ptrs(names []string) string {
 }
 
 func (c *Compiler) newGlobal(prefix string) string {
-	name := fmt.Sprintf("@%s.%d", prefix, c.uid())
+	name := fmt.Sprintf("@%s.%d", prefix, c.nextID())
 	c.globals = append(c.globals, name+" = internal global i64 0")
 	c.roots = append(c.roots, name)
 	return name
@@ -562,7 +562,7 @@ func (c *Compiler) strValue(s string) string {
 		return g
 	}
 	g := c.newGlobal("sv")
-	c.consts = append(c.consts, fmt.Sprintf("  %%c%s = call i64 @rt_str(ptr %s, i64 %d)", g[1:], c.cstr(s), len(s)))
+	c.consts = append(c.consts, fmt.Sprintf("  %%c%s = call i64 @rt_str(ptr %s, i64 %d)", g[1:], c.stringConst(s), len(s)))
 	c.consts = append(c.consts, fmt.Sprintf("  store i64 %%c%s, ptr %s", g[1:], g))
 	c.strValues[s] = g
 	return g
@@ -590,7 +590,7 @@ func (c *Compiler) compile(program []Node, path string) string {
 	c.initFg = ini
 	for _, ctor := range c.ctx.Ctors.Keys() {
 		info, _ := c.ctx.Ctors.Get(ctor)
-		ini.call("void", "@rt_def_ctor", fmt.Sprintf("ptr %s, ptr %s, i32 %d, ptr %s", c.cstr(ctor), c.cstr(info.Type), len(info.Fields), c.ptrs(info.Fields)))
+		ini.call("void", "@rt_def_ctor", fmt.Sprintf("ptr %s, ptr %s, i32 %d, ptr %s", c.stringConst(ctor), c.stringConst(info.Type), len(info.Fields), c.pointerTable(info.Fields)))
 	}
 	sc := c.module(program, path)
 	c.exportWrappers(program, sc)
@@ -599,7 +599,7 @@ func (c *Compiler) compile(program []Node, path string) string {
 		if _, ok := s.(*Define); ok || isTopLevelOnly(s) {
 			continue
 		}
-		v := c.ex(s, top, ini)
+		v := c.emit(s, top, ini)
 		if isTopUnwrapDo(s) {
 			ini.call("void", "@rt_top_unwrap", "i64 "+v)
 		} else {

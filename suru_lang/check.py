@@ -1334,8 +1334,8 @@ class Checker:
         line = first_line(node) or self.line
         self.expect(self.infer(node.cond, env), BOOL, line, "「もし」の条件")
         a = self.infer(node.then, env)
-        b = self.infer(node.other, env)
-        self.unify_or(a, b, first_line(node.other) or line, lambda sa, sb: f"「ならば」と「そうでなければ」の値の型が違います({sa} と {sb})")
+        b = self.infer(node.otherwise, env)
+        self.unify_or(a, b, first_line(node.otherwise) or line, lambda sa, sb: f"「ならば」と「そうでなければ」の値の型が違います({sa} と {sb})")
         return a
 
     def infer_Block(self, node: Block, env: TEnv) -> Any:

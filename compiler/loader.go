@@ -294,7 +294,7 @@ func firstLineOf(n Node) Pos {
 	case *Neg:
 		return firstLineOf(v.Operand)
 	case *If:
-		for _, c := range []Node{v.Cond, v.Then, v.Other} {
+		for _, c := range []Node{v.Cond, v.Then, v.Otherwise} {
 			if l := firstLineOf(c); l.Line != 0 {
 				return l
 			}

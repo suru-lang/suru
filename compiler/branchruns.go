@@ -43,7 +43,7 @@ func branchIf(node Node) Node {
 		if f := branchIf(n.Cond); f != nil {
 			return f
 		}
-		if hasRun(n.Then) || hasRun(n.Other) {
+		if hasRun(n.Then) || hasRun(n.Otherwise) {
 			return n
 		}
 		return nil
@@ -189,7 +189,7 @@ func splitBranchRuns(node Node) {
 			var split Node
 			switch m := t.(type) {
 			case *If:
-				split = &If{Cond: m.Cond, Then: branch(m.Then), Other: branch(m.Other)}
+				split = &If{Cond: m.Cond, Then: branch(m.Then), Otherwise: branch(m.Otherwise)}
 			case *Match:
 				nm := *m
 				nm.Cases = make([]Case, len(m.Cases))

@@ -196,7 +196,7 @@ def dump(n) -> str:
     if isinstance(n, S.Lambda):
         return "関(" + "".join(f" {p}={pat_name(x)}" for p, x in n.params) + f" ; {dump(n.body)}){at()}"
     if isinstance(n, S.If):
-        return f"若({dump(n.cond)} {dump(n.then)} {dump(n.other)})"
+        return f"若({dump(n.cond)} {dump(n.then)} {dump(n.otherwise)})"
     if isinstance(n, S.Chain):
         return f"連({dump(n.call)} {dump(n.cont)}){at()}"
     if isinstance(n, S.Run):

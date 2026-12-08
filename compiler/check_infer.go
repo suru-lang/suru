@@ -68,8 +68,8 @@ func (c *Checker) infer(node Node, env *TEnv) Type {
 		}
 		c.expect(c.infer(n.Cond, env), BOOL, line, "「もし」の条件")
 		a := c.infer(n.Then, env)
-		b := c.infer(n.Other, env)
-		ol := firstLine(n.Other)
+		b := c.infer(n.Otherwise, env)
+		ol := firstLine(n.Otherwise)
 		if ol.Line == 0 {
 			ol = line
 		}
