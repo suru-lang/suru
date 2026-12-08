@@ -50,14 +50,14 @@ func newChecker(ctx *ParseContext, shapes *Shapes) *Checker {
 		env: newTEnv(nil)}
 }
 
-func (c *Checker) err(line Pos, msg string) *SuruError {
+func (c *Checker) errorAt(line Pos, msg string) *SuruError {
 	if line.Line == 0 {
 		line = c.line
 	}
 	return &SuruError{Message: msg, Line: line}
 }
 
-func (c *Checker) fail(line Pos, msg string) { panic(c.err(line, msg)) }
+func (c *Checker) fail(line Pos, msg string) { panic(c.errorAt(line, msg)) }
 
 // catchMismatch は f の中の型の不一致を返す(Restart や SuruError はそのまま)
 func catchMismatch(f func()) (m *mismatch) {

@@ -33,7 +33,7 @@ func checkParts(name string, a typedArgs, allowed []partReq, line Pos, c *Checke
 
 func need(c *Checker, a typedArgs, p string, t Type, line Pos, name string) {
 	if at, ok := a.get(p); ok {
-		c.arg(at, t, line, name, p)
+		c.checkArg(at, t, line, name, p)
 	}
 }
 
@@ -146,7 +146,7 @@ func init() {
 		c.monadElem(a.must(WO), elem, c.env)
 		r := c.apply(a.must("で"), []Type{elem}, line, "「写像する」の「で」")
 		out := newTVar()
-		c.post(&Constraint{T: a.must(WO), Line: line, Message: "「写像する」の「を」の{t}は性質「" + Mappable + "」を持っていません",
+		c.addConstraint(&Constraint{T: a.must(WO), Line: line, Message: "「写像する」の「を」の{t}は性質「" + Mappable + "」を持っていません",
 			Op: "map", Extra: []Type{elem, r, out}}, c.env)
 		return out
 	})
@@ -517,7 +517,7 @@ func init() {
 		})
 	}
 	item := func(c *Checker, seq, it Type, line Pos, name, part string) {
-		c.post(&Constraint{T: seq, Line: line, Message: "「" + name + "」", Method: part, Op: "item", Extra: []Type{it}}, c.env)
+		c.addConstraint(&Constraint{T: seq, Line: line, Message: "「" + name + "」", Method: part, Op: "item", Extra: []Type{it}}, c.env)
 	}
 	prim("番目取得する", []partReq{req("から"), req(WO)}, func() Type {
 		e := newTVar()

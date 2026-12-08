@@ -504,5 +504,20 @@ def is_nullary(name: str) -> bool:
     return name in _CTX.ctors and not _CTX.ctors[name][1]
 
 
+
+# 構文木をたどるメソッドを、ノードのクラスの名前で引く(#298)。インタプリタは eval_<ノード>、
+# 型の検査は infer_<ノード>、コンパイラは emit_<ノード>。引いた結果はクラスごとに覚えておく
+_VISIT: dict = {}
+
+
+def visit_method(owner: type, prefix: str, node: Any) -> Any:
+    """owner クラスの「prefix + ノードのクラスの名前」のメソッド(関数)。なければ None"""
+    key = (owner, prefix, type(node))
+    f = _VISIT.get(key, _VISIT)
+    if f is _VISIT:
+        f = _VISIT[key] = getattr(owner, prefix + type(node).__name__, None)
+    return f
+
+
 # 後の層のモジュール。関数の中でだけ使うので、このモジュールを全部読んでから読み込む(読み込みが輪にならないように)
 from . import parser as _parser

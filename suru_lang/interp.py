@@ -10,6 +10,7 @@ from .paths import NET_PATH, PRELUDE_PATH, STD_PATH, THREAD_PATH
 from .errors import SuruError, CALL_STATE, file_of, position_text, call_pos, in_library, is_user_pos
 from .lexer import DENAI, HOLE, KW_KATSU, KW_MATAHA, MODULE_SEP, RESULT, SURU, Token, WO, is_predicate
 from .nodes import (
+    visit_method,
     BUILTIN_TYPES, BinOp, Block, Call, Chain, Construct, Define, Do, Each, Extern, Field, If, Import, Lambda,
     ListLit, Match, Module, NamedConstruct, Neg, Not, Num, PBind, PCtor, PNamed, PSeq, PValue, ParseContext, Prop,
     Ref, Run, Str, TOP_LEVEL_ONLY, TraitDecl, TraitImpl, TypeDef, Update, Var,
@@ -791,153 +792,177 @@ class Interpreter:
         return v
 
     def eval(self, node: Any, env: Env) -> Any:
-        if isinstance(node, Num):
-            return node.value
-        if isinstance(node, Str):
-            return node.value
-        if isinstance(node, Var):
-            return self.force(env.lookup(node.name, node.line))
-        if isinstance(node, ListLit):
-            return tuple(self.eval(i, env) for i in node.items)
-        if isinstance(node, Prop):
-            return get_prop(self.eval(node.target, env), node.name, node.line)
-        if isinstance(node, Field):
-            target = self.eval(node.target, env)
-            if node.name == RESULT and not isinstance(target, Record) and self.is_monadic(target):
-                raise SuruError(
-                    "「の 結果」は「入力 の 結果 を 数値にする」のように呼び出しの引数に書いてください", node.line
-                )
-            return get_field(target, node.name, node.line)
-        if isinstance(node, Chain):
-            m = self.eval(node.call, env)
-            if not self.is_monadic(m):
-                raise SuruError(f"「してから」の前の「{self.format(m)}」は動作ではありません(純粋な値なら「して」を使います)", node.line)
+        f = visit_method(type(self), "eval_", node)
+        if f is None:
+            raise SuruError(f"評価できない構文 {node!r}")
+        return f(self, node, env)
 
-            def k(v: Any) -> Any:
-                local = Env(env)
-                local.vars[HOLE] = v
-                return self.eval(node.cont, local)
+    def eval_Num(self, node: Num, env: Env) -> Any:
+        return node.value
 
-            return self.chain(m, k, node.line)
-        if isinstance(node, Run):
-            key = run_key(node)
-            e: Env | None = env
-            while e is not None:
-                if key in e.vars:
-                    return e.vars[key]
-                e = e.parent
-            if node.unwrap:
-                ok, x = unwrap_value(self.eval(node.call, env), node.call, node.line)
-                if not ok:
-                    raise EarlyExit(add_trace(x, node), node.line)
-                return x
+    def eval_Str(self, node: Str, env: Env) -> Any:
+        return node.value
+
+    def eval_Var(self, node: Var, env: Env) -> Any:
+        return self.force(env.lookup(node.name, node.line))
+
+    def eval_ListLit(self, node: ListLit, env: Env) -> Any:
+        return tuple(self.eval(i, env) for i in node.items)
+
+    def eval_Prop(self, node: Prop, env: Env) -> Any:
+        return get_prop(self.eval(node.target, env), node.name, node.line)
+
+    def eval_Field(self, node: Field, env: Env) -> Any:
+        target = self.eval(node.target, env)
+        if node.name == RESULT and not isinstance(target, Record) and self.is_monadic(target):
             raise SuruError(
-                "「した 結果」は手順の文の中で使ってください(関数の本体や条件分岐の枝の中では、そこを「手順（…）」で囲みます)",
-                node.line,
+                "「の 結果」は「入力 の 結果 を 数値にする」のように呼び出しの引数に書いてください", node.line
             )
-        if isinstance(node, Do):
-            v = self.run_do(node.statements, 0, Env(env), node.line)
-            return v if self.is_monadic(v) else Pure(v)
-        if isinstance(node, Construct):
-            return self.make_record(node.ctor, [self.eval(i, env) for i in node.items], node.line)
-        if isinstance(node, NamedConstruct):
-            fields = self.ctx.ctors[node.ctor][1]
-            given = {f: e for f, e in node.fields}
-            for f in given:
-                if f not in fields:
-                    raise SuruError(f"「{node.ctor}」には「{f}」というフィールドがありません", node.line)
-            for f in fields:
-                if f not in given:
-                    raise SuruError(f"「{node.ctor}」の「{f}」が書かれていません", node.line)
-            return self.make_record(node.ctor, [self.eval(given[f], env) for f in fields], node.line)
-        if isinstance(node, Update):
-            target = self.eval(node.target, env)
-            values = list(target.values) if isinstance(target, Record) else []
-            for f, e in node.fields:
-                if not isinstance(target, Record) or f not in target.fields:
-                    raise SuruError(f"「{format_value(target)}」には「{f}」というフィールドがありません", node.line)
-                values[target.fields.index(f)] = self.eval(e, env)
-            return Record(target.ctor, target.type_name, target.fields, tuple(values))
-        if isinstance(node, Match):
-            v = self.eval(node.subject, env)
-            for pat, guard, body in node.cases:
-                local = Env(env)
-                if self.match(pat, v, local) and (guard is None or self.truth(guard, local, KW_KATSU)):
-                    return self.eval(body, local)
-            if node.default is not None:
-                return self.eval(node.default, env)
-            if node.fname:
-                raise SuruError(f"「{self.format(v)}」は「{node.fname}」のどの定義にも当てはまりません", node.line)
-            raise SuruError(f"「{self.format(v)}」はどの場合にも当てはまりません", node.line)
-        if isinstance(node, Each):
-            return need_list(self.eval(node.target, env), "「の それぞれ」の前", node.line)
-        if isinstance(node, Not):
-            return not self.truth(node.operand, env, DENAI)
-        if isinstance(node, Neg):
-            return -need_num(self.eval(node.operand, env), None)
-        if isinstance(node, BinOp) and node.op in (KW_KATSU, KW_MATAHA):
-            # 左が決まれば右は計算しない
+        return get_field(target, node.name, node.line)
+
+    def eval_Chain(self, node: Chain, env: Env) -> Any:
+        m = self.eval(node.call, env)
+        if not self.is_monadic(m):
+            raise SuruError(f"「してから」の前の「{self.format(m)}」は動作ではありません(純粋な値なら「して」を使います)", node.line)
+
+        def k(v: Any) -> Any:
+            local = Env(env)
+            local.vars[HOLE] = v
+            return self.eval(node.cont, local)
+
+        return self.chain(m, k, node.line)
+
+    def eval_Run(self, node: Run, env: Env) -> Any:
+        key = run_key(node)
+        e: Env | None = env
+        while e is not None:
+            if key in e.vars:
+                return e.vars[key]
+            e = e.parent
+        if node.unwrap:
+            ok, x = unwrap_value(self.eval(node.call, env), node.call, node.line)
+            if not ok:
+                raise EarlyExit(add_trace(x, node), node.line)
+            return x
+        raise SuruError(
+            "「した 結果」は手順の文の中で使ってください(関数の本体や条件分岐の枝の中では、そこを「手順（…）」で囲みます)",
+            node.line,
+        )
+
+    def eval_Do(self, node: Do, env: Env) -> Any:
+        v = self.run_do(node.statements, 0, Env(env), node.line)
+        return v if self.is_monadic(v) else Pure(v)
+
+    def eval_Construct(self, node: Construct, env: Env) -> Any:
+        return self.make_record(node.ctor, [self.eval(i, env) for i in node.items], node.line)
+
+    def eval_NamedConstruct(self, node: NamedConstruct, env: Env) -> Any:
+        fields = self.ctx.ctors[node.ctor][1]
+        given = {f: e for f, e in node.fields}
+        for f in given:
+            if f not in fields:
+                raise SuruError(f"「{node.ctor}」には「{f}」というフィールドがありません", node.line)
+        for f in fields:
+            if f not in given:
+                raise SuruError(f"「{node.ctor}」の「{f}」が書かれていません", node.line)
+        return self.make_record(node.ctor, [self.eval(given[f], env) for f in fields], node.line)
+
+    def eval_Update(self, node: Update, env: Env) -> Any:
+        target = self.eval(node.target, env)
+        values = list(target.values) if isinstance(target, Record) else []
+        for f, e in node.fields:
+            if not isinstance(target, Record) or f not in target.fields:
+                raise SuruError(f"「{format_value(target)}」には「{f}」というフィールドがありません", node.line)
+            values[target.fields.index(f)] = self.eval(e, env)
+        return Record(target.ctor, target.type_name, target.fields, tuple(values))
+
+    def eval_Match(self, node: Match, env: Env) -> Any:
+        v = self.eval(node.subject, env)
+        for pat, guard, body in node.cases:
+            local = Env(env)
+            if self.match(pat, v, local) and (guard is None or self.truth(guard, local, KW_KATSU)):
+                return self.eval(body, local)
+        if node.default is not None:
+            return self.eval(node.default, env)
+        if node.fname:
+            raise SuruError(f"「{self.format(v)}」は「{node.fname}」のどの定義にも当てはまりません", node.line)
+        raise SuruError(f"「{self.format(v)}」はどの場合にも当てはまりません", node.line)
+
+    def eval_Each(self, node: Each, env: Env) -> Any:
+        return need_list(self.eval(node.target, env), "「の それぞれ」の前", node.line)
+
+    def eval_Not(self, node: Not, env: Env) -> Any:
+        return not self.truth(node.operand, env, DENAI)
+
+    def eval_Neg(self, node: Neg, env: Env) -> Any:
+        return -need_num(self.eval(node.operand, env), None)
+
+    def eval_BinOp(self, node: BinOp, env: Env) -> Any:
+        if node.op in (KW_KATSU, KW_MATAHA):
             left = self.truth(node.left, env, node.op)
             if left == (node.op == KW_MATAHA):
                 return left
             return self.truth(node.right, env, node.op)
-        if isinstance(node, BinOp):
-            return apply_op(node.op, self.eval(node.left, env), self.eval(node.right, env), node.line)
-        if isinstance(node, If):
-            cond = self.eval(node.cond, env)
-            return self.eval(node.then if cond else node.otherwise, env)
-        if isinstance(node, Call):
-            fn = self.force(env.lookup(node.name, node.line))
-            args = {}
-            lifted = []  # 「入力 の 結果 を …」: 動作の結果に関数を適用する(写像)
-            for p, a in node.args.items():
-                if isinstance(a, Field) and a.name == RESULT:
-                    t = self.eval(a.target, env)
-                    if not (isinstance(t, Record) and RESULT in t.fields):
-                        args[p] = t
-                        lifted.append(p)
-                        continue
-                args[p] = self.eval(a, env)
-            each = [p for p, a in node.args.items() if isinstance(a, Each)]
-            if lifted:
-                if each:
-                    raise SuruError("「の 結果」と「の それぞれ」は1つの呼び出しに一緒に書けません", node.line)
-                return self.lift_call(fn, args, lifted, node.line)
-            if not each:
-                return self.call(fn, args, node.line)
-            # 「リスト の それぞれ を 三倍する」: 要素ごとに呼び出す
-            lengths = {len(args[p]) for p in each}
-            if len(lengths) > 1:
-                raise SuruError("「それぞれ」のリストの長さがそろっていません", node.line)
-            return tuple(
-                self.call(fn, {**args, **{p: args[p][i] for p in each}}, node.line)
-                for i in range(lengths.pop())
-            )
-        if isinstance(node, Ref):
-            fn = self.force(env.lookup(node.name, node.line))
-            if not isinstance(fn, FUNCTION_TYPES):
-                raise SuruError(f"「{node.name}」は関数ではありません", node.line)
-            if not node.args:
-                return fn
-            args = {p: self.eval(a, env) for p, a in node.args.items()}
-            return self.partial(fn, args, node.line)
-        if isinstance(node, Lambda):
-            return Function("無名関数", node.params, node.body, env, in_library(node.line))
-        if isinstance(node, Block):
-            local = Env(env)
-            for s in node.statements:
-                if isinstance(s, Define):
-                    self.define(s, local)
-            # 「した 中身」を使う値の定義は、使うときでなく、書いた順にここで計算する
-            for s in node.statements:
-                if isinstance(s, Define) and not s.is_function and has_pure_unwrap(s.body):
-                    local.vars[s.name] = self.eval(s.body, local)
-            result = None
-            for s in node.statements:
-                if not isinstance(s, Define):
-                    result = self.eval(s, local)
-            return result
-        raise SuruError(f"評価できない構文 {node!r}")
+        return apply_op(node.op, self.eval(node.left, env), self.eval(node.right, env), node.line)
+
+    def eval_If(self, node: If, env: Env) -> Any:
+        cond = self.eval(node.cond, env)
+        return self.eval(node.then if cond else node.otherwise, env)
+
+    def eval_Call(self, node: Call, env: Env) -> Any:
+        fn = self.force(env.lookup(node.name, node.line))
+        args = {}
+        lifted = []  # 「入力 の 結果 を …」: 動作の結果に関数を適用する(写像)
+        for p, a in node.args.items():
+            if isinstance(a, Field) and a.name == RESULT:
+                t = self.eval(a.target, env)
+                if not (isinstance(t, Record) and RESULT in t.fields):
+                    args[p] = t
+                    lifted.append(p)
+                    continue
+            args[p] = self.eval(a, env)
+        each = [p for p, a in node.args.items() if isinstance(a, Each)]
+        if lifted:
+            if each:
+                raise SuruError("「の 結果」と「の それぞれ」は1つの呼び出しに一緒に書けません", node.line)
+            return self.lift_call(fn, args, lifted, node.line)
+        if not each:
+            return self.call(fn, args, node.line)
+        # 「リスト の それぞれ を 三倍する」: 要素ごとに呼び出す
+        lengths = {len(args[p]) for p in each}
+        if len(lengths) > 1:
+            raise SuruError("「それぞれ」のリストの長さがそろっていません", node.line)
+        return tuple(
+            self.call(fn, {**args, **{p: args[p][i] for p in each}}, node.line)
+            for i in range(lengths.pop())
+        )
+
+    def eval_Ref(self, node: Ref, env: Env) -> Any:
+        fn = self.force(env.lookup(node.name, node.line))
+        if not isinstance(fn, FUNCTION_TYPES):
+            raise SuruError(f"「{node.name}」は関数ではありません", node.line)
+        if not node.args:
+            return fn
+        args = {p: self.eval(a, env) for p, a in node.args.items()}
+        return self.partial(fn, args, node.line)
+
+    def eval_Lambda(self, node: Lambda, env: Env) -> Any:
+        return Function("無名関数", node.params, node.body, env, in_library(node.line))
+
+    def eval_Block(self, node: Block, env: Env) -> Any:
+        local = Env(env)
+        for s in node.statements:
+            if isinstance(s, Define):
+                self.define(s, local)
+        # 「した 中身」を使う値の定義は、使うときでなく、書いた順にここで計算する
+        for s in node.statements:
+            if isinstance(s, Define) and not s.is_function and has_pure_unwrap(s.body):
+                local.vars[s.name] = self.eval(s.body, local)
+        result = None
+        for s in node.statements:
+            if not isinstance(s, Define):
+                result = self.eval(s, local)
+        return result
 
     def lift_call(self, fn: Any, args: dict, lifted: list, line: int) -> Any:
         """「の 結果」の引数が1つなら写像、2つ以上なら前のものから順に連鎖して最後を写像する"""

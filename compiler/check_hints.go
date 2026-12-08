@@ -23,7 +23,7 @@ func (c *Checker) unknownName(name string, env *TEnv, line Pos) {
 	if ctor != "" {
 		c.fail(line, "「"+name+"」は定義されていません("+ctor+")")
 	}
-	e := c.err(line, "「"+displayName(name)+"」は定義されていません"+c.unknownHint(name, env))
+	e := c.errorAt(line, "「"+displayName(name)+"」は定義されていません"+c.unknownHint(name, env))
 	e.Fixes = c.unknownFixes(name, env)
 	panic(e)
 }
