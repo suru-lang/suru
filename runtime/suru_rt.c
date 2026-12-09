@@ -6490,8 +6490,16 @@ void *rt_lib_call(const void *f, void *const *args, int64_t n) {
 /* ------------------------------------------------------------------ */
 
 #ifndef SURU_LIB
+#if !defined(_WIN32) && !defined(__wasi__)
+/* 始めのシグナルの遮断。main は全部を遮断してからスレッドを作り、プログラムを動かすスレッドはこれに戻す */
+static sigset_t start_mask;
+#endif
+
 static void *run_main(void *arg) {
     (void)arg;
+#if !defined(_WIN32) && !defined(__wasi__)
+    pthread_sigmask(SIG_SETMASK, &start_mask, NULL);
+#endif
     self_thread = &main_thread;
     main_thread.top = __builtin_frame_address(0); /* ここより上(呼び出した側)には値がない */
     gc_on = 1;
@@ -6537,17 +6545,18 @@ int main(int argc, char **argv) {
     pthread_t th;
     mt_tid = pthread_self();
     __atomic_store_n(&mt_loop, 1, __ATOMIC_RELEASE);
+    /* 待っているだけのこのスレッドではシグナルを受けない。プロセスに送られたシグナルは
+       プログラムを動かすスレッドに届くので、そこでの受付(sigprocmask)がそのまま効く。
+       スレッドを作る前に遮断する(作った後だと、遮断する前に届いたシグナルでこのスレッドが終わることがある) */
+#if !defined(_WIN32) && !defined(__wasi__)
+    sigset_t all;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, &start_mask);
+#endif
     if (pthread_create(&th, &attr, run_main, NULL) != 0) {
         mt_loop = 0;
         run_main(NULL);
     } else {
-        /* 待っているだけのこのスレッドではシグナルを受けない。プロセスに送られたシグナルは
-           プログラムを動かすスレッドに届くので、そこでの受付(sigprocmask)がそのまま効く */
-#if !defined(_WIN32) && !defined(__wasi__)
-        sigset_t all;
-        sigfillset(&all);
-        pthread_sigmask(SIG_BLOCK, &all, NULL);
-#endif
         mt_serve();
         pthread_join(th, NULL);
     }
