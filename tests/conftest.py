@@ -3,12 +3,19 @@
 import json
 import os
 import pathlib
+import sys
 
 import pytest
 
 from helpers import go_suruc
 
 HERE = pathlib.Path(__file__).resolve().parent
+
+# 試験は分野ごとのフォルダーにある(#298)。ほかのフォルダーの試験のファイルから読み込む試験があるので
+# (test_go_compiler の compare など)、どのフォルダーの試験だけを流しても読み込めるようにする
+for _d in sorted(HERE.iterdir()):
+    if _d.is_dir() and any(_d.glob("test_*.py")) and str(_d) not in sys.path:
+        sys.path.append(str(_d))
 
 
 @pytest.fixture(scope="session")

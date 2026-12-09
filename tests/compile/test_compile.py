@@ -498,7 +498,7 @@ def test_表はインタプリタと同じ(tmp_path):
 
 
 def test_読み込んだファイルの中の実行時エラーはファイルの名前を付ける(tmp_path):
-    from test_suru import PARTS, PARTS_ERR, PARTS_MAIN
+    from suru_programs import PARTS, PARTS_ERR, PARTS_MAIN
 
     (tmp_path / "部品.suru").write_text(PARTS, encoding="utf-8")
     r = compiled(PARTS_MAIN, tmp_path, str(tmp_path))
@@ -506,7 +506,7 @@ def test_読み込んだファイルの中の実行時エラーはファイル�
 
 
 def test_型の名前はファイルごとに分かれる(tmp_path):
-    from test_suru import TYPE_A, TYPE_B
+    from suru_programs import TYPE_A, TYPE_B
 
     (tmp_path / "甲.suru").write_text(TYPE_A, encoding="utf-8")
     (tmp_path / "乙.suru").write_text(TYPE_B, encoding="utf-8")
