@@ -7,6 +7,7 @@ import os
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from .lexer import T_WORD
 from .errors import SuruError
 
 if TYPE_CHECKING:  # 注釈にだけ使う名前
@@ -497,7 +498,7 @@ _CTX = ParseContext()  # 解析中のプログラムの型(parse_program が設�
 
 
 def is_ctor(tok: "Token | None") -> bool:
-    return tok is not None and tok.kind == "WORD" and tok.value in _CTX.ctors
+    return tok is not None and tok.kind == T_WORD and tok.value in _CTX.ctors
 
 
 def is_nullary(name: str) -> bool:

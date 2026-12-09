@@ -29,9 +29,9 @@ func parseExternArgs(toks []*Token) []ExternArg {
 			continue
 		}
 		switch {
-		case t.Kind == "WORD" && !t.Quoted && t.S != KwExtern:
+		case t.Kind == TokWord && !t.Quoted && t.S != KwExtern:
 			out = append(out, ExternArg{Name: t.S, Line: t.Line})
-		case t.Kind == "NUM" && t.N.Kind == NInt && t.N.I.IsInt64():
+		case t.Kind == TokNum && t.N.Kind == NInt && t.N.I.IsInt64():
 			out = append(out, ExternArg{IsConst: true, Const: t.N.I.Int64(), Line: t.Line})
 		default:
 			bad(t)
@@ -68,12 +68,12 @@ func preludeLine(nodes []*LNode) (Pos, bool) {
 func preludeWordLine(nodes []*LNode) (Pos, bool) {
 	for _, n := range nodes {
 		for k, t := range n.Line.Tokens {
-			if (t.Kind == "WORD" || t.Kind == "CALL") && !t.Quoted &&
+			if (t.Kind == TokWord || t.Kind == TokCall) && !t.Quoted &&
 				(preludeWords[t.S] || preludeCalls[t.S] || strings.HasPrefix(t.S, PreludeName+ModuleSep) ||
 					// 「無」は「… は 無」なら外部の関数の型(C の void)
 					t.S == "無" && !(k > 0 && isKw(n.Line.Tokens[k-1], KwWa)) ||
 					// 「で」のない「試行する」は成否を返す
-					t.Kind == "CALL" && t.S == "試行する" && !lineHasPart(n.Line.Tokens, "で")) {
+					t.Kind == TokCall && t.S == "試行する" && !lineHasPart(n.Line.Tokens, "で")) {
 				return n.Line.Number, true
 			}
 		}
@@ -86,7 +86,7 @@ func preludeWordLine(nodes []*LNode) (Pos, bool) {
 
 func lineHasPart(tokens []*Token, part string) bool {
 	for _, u := range tokens {
-		if u.Kind == "PART" && u.S == part {
+		if u.Kind == TokPart && u.S == part {
 			return true
 		}
 	}
@@ -106,17 +106,17 @@ func loadPrelude(ctx *ParseContext, line Pos) *Module {
 // externLibTarget は「外部の「m」 を 読み込む」なら ExternLib
 func externLibTarget(node *LNode, ctx *ParseContext) *ExternLib {
 	tokens := nosep(flatten(node))
-	if len(tokens) > 0 && tokens[len(tokens)-1].Kind == "PERIOD" {
+	if len(tokens) > 0 && tokens[len(tokens)-1].Kind == TokPeriod {
 		tokens = tokens[:len(tokens)-1]
 	}
-	if len(tokens) == 0 || !(tokens[0].Kind == "WORD" && tokens[0].S == KwExtern && !tokens[0].Quoted) {
+	if len(tokens) == 0 || !(tokens[0].Kind == TokWord && tokens[0].S == KwExtern && !tokens[0].Quoted) {
 		return nil
 	}
-	mainThread := len(tokens) == 5 && tokens[3].Kind == "WORD" && tokens[3].S == KwMainThread && !tokens[3].Quoted
+	mainThread := len(tokens) == 5 && tokens[3].Kind == TokWord && tokens[3].S == KwMainThread && !tokens[3].Quoted
 	if mainThread {
 		tokens = append(append([]*Token{}, tokens[:3]...), tokens[4:]...)
 	}
-	if len(tokens) != 4 || tokens[1].Kind != "STR" || !(tokens[2].Kind == "PART" && tokens[2].S == WO) ||
+	if len(tokens) != 4 || tokens[1].Kind != TokStr || !(tokens[2].Kind == TokPart && tokens[2].S == WO) ||
 		!(isKw(tokens[3], KwImport) || isKw(tokens[3], KwImportPolit)) || node.Line.Indent != 0 {
 		raise(tokens[0].Line, "外部のライブラリは一番外に「"+KwExtern+"「m」 を "+KwImport+"」"+
 			"(主スレッドで呼ぶなら「"+KwExtern+"「m」 を "+KwMainThread+" "+KwImport+"」)のように書いて読み込みます")
@@ -448,7 +448,7 @@ func joinInNodes(nodes []*LNode, modules map[string]bool) {
 func innerNodes(n *LNode) []*LNode {
 	var dos []*LNode
 	for _, t := range n.Line.Tokens {
-		if t.Kind == "DO" {
+		if t.Kind == TokDo {
 			dos = append(dos, t.Do...)
 		}
 	}

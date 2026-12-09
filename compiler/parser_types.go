@@ -11,7 +11,7 @@ import (
 )
 
 func isTypeWord(t *Token) bool {
-	if t.Kind != "WORD" {
+	if t.Kind != TokWord {
 		return false
 	}
 	return builtinTypeSet[t.S] || curCtx.Types.Has(t.S) || (len([]rune(t.S)) == 1 && strings.Contains(typeVarNames, t.S))
@@ -22,7 +22,7 @@ const returnsOnlyFun = "「を 返す」は関数の型の宣言の終わりに�
 // dropReturns は型の宣言の「は」より後ろの終わりの飾り「を 返す」「を 返します」を取り除く
 func dropReturns(right []*Token) ([]*Token, bool) {
 	n := len(right)
-	if n >= 3 && right[n-2].Kind == "PART" && right[n-2].S == "を" && right[n-1].Kind == "KW" &&
+	if n >= 3 && right[n-2].Kind == TokPart && right[n-2].S == "を" && right[n-1].Kind == TokKw &&
 		(right[n-1].S == KwHensu || right[n-1].S == KwHensuPolite) {
 		return right[:n-2], true
 	}
@@ -34,9 +34,9 @@ func actionReturning(tokens []*Token) []*Token {
 	var out []*Token
 	for i := 0; i < len(tokens); i++ {
 		t := tokens[i]
-		if t.Kind == "PART" && t.S == "を" && i+2 < len(tokens) && isKw(tokens[i+1], KwHensu) &&
-			tokens[i+2].Kind == "WORD" && (tokens[i+2].S == "動作" || tokens[i+2].S == "入出力動作") && !tokens[i+2].Quoted {
-			out = append(out, tok("KW", KwNo, t.Line), tokens[i+2])
+		if t.Kind == TokPart && t.S == "を" && i+2 < len(tokens) && isKw(tokens[i+1], KwHensu) &&
+			tokens[i+2].Kind == TokWord && (tokens[i+2].S == "動作" || tokens[i+2].S == "入出力動作") && !tokens[i+2].Quoted {
+			out = append(out, tok(TokKw, KwNo, t.Line), tokens[i+2])
 			i += 2
 			continue
 		}
@@ -55,14 +55,14 @@ func tryParseTypeSig(tokens []*Token) Node {
 	last := left[len(left)-1]
 	right, returns := dropReturns(right)
 	left, right = actionReturning(left), actionReturning(right)
-	if last.Kind == "CALL" && last.Form == Suru && !last.Negated {
+	if last.Kind == TokCall && last.Form == Suru && !last.Negated {
 		// 関数: 「型 助詞 型 助詞 … 名前する は 型」(後ろに「を 返す」を付けてもよい)
 		var params []TypeParam
 		i := 0
 		for i < len(left)-1 {
 			var t Node
 			t, i = parseParamType(left, i, len(left)-1)
-			if i >= len(left)-1 || !(left[i].Kind == "PART" || isKw(left[i], GA)) {
+			if i >= len(left)-1 || !(left[i].Kind == TokPart || isKw(left[i], GA)) {
 				raise(line, "型の宣言では、引数の型の後に助詞を書いてください(「数 を 階乗する は 数」)")
 			}
 			params = append(params, TypeParam{left[i].S, t})
@@ -78,12 +78,12 @@ func tryParseTypeSig(tokens []*Token) Node {
 		}
 		return &TypeSig{name, params, true, parseTypeAll(right, line), line}
 	}
-	if (last.Kind == "WORD" || last.Kind == "CALL") && len(left) >= 2 && (left[len(left)-2].Kind == "PART" || isKw(left[len(left)-2], GA)) &&
+	if (last.Kind == TokWord || last.Kind == TokCall) && len(left) >= 2 && (left[len(left)-2].Kind == TokPart || isKw(left[len(left)-2], GA)) &&
 		parsesAsType(right, line) {
 		// 「数 で 流す は 数 を 返す 入出力動作」: 関数の型の宣言のつもりで、名前が「する」で終わっていない
 		panic(notSuruError(last))
 	}
-	if len(left) == 1 && left[0].Kind == "WORD" && len(right) > 0 && (isTypeWord(right[0]) || right[0].Kind == "LP") {
+	if len(left) == 1 && left[0].Kind == TokWord && len(right) > 0 && (isTypeWord(right[0]) || right[0].Kind == TokLp) {
 		if len(right) == 1 && !isTypeWord(right[0]) {
 			return nil
 		}
@@ -98,7 +98,7 @@ func tryParseTypeSig(tokens []*Token) Node {
 // notSuruError は関数名が「する」で終わっていないときのエラー(「x で 流す とは …」「数 で 流す は 数」)
 func notSuruError(last *Token) *SuruError {
 	word := last.Value()
-	if last.Kind == "CALL" && strings.HasSuffix(word, Suru) {
+	if last.Kind == TokCall && strings.HasSuffix(word, Suru) {
 		word = strings.TrimSuffix(word, Suru) + last.Form
 	}
 	return &SuruError{Message: "関数名は「する」で終わる必要があります(「" + word + "」)", Line: last.Line}
@@ -122,9 +122,9 @@ func parseTypeAll(tokens []*Token, line Pos) Node {
 func matching(tokens []*Token, i int) int {
 	depth := 0
 	for j := i; j < len(tokens); j++ {
-		if tokens[j].Kind == "LP" {
+		if tokens[j].Kind == TokLp {
 			depth++
-		} else if tokens[j].Kind == "RP" {
+		} else if tokens[j].Kind == TokRp {
 			depth--
 			if depth == 0 {
 				return j
@@ -161,7 +161,7 @@ func parseType(tokens []*Token, i int) (Node, int) {
 	var args []Node
 	hasArgs := false
 	var t Node
-	if t0.Kind == "LP" {
+	if t0.Kind == TokLp {
 		j := matching(tokens, i)
 		inner := tokens[i+1 : j]
 		i = j + 1
@@ -175,13 +175,13 @@ func parseType(tokens []*Token, i int) (Node, int) {
 		} else {
 			t = parseTypeAll(inner, t0.Line)
 		}
-	} else if t0.Kind == "WORD" {
+	} else if t0.Kind == TokWord {
 		t = typeWord(t0, nil)
 		i++
 	} else {
 		raise(t0.Line, "「"+t0.Value()+"」は型ではありません")
 	}
-	for i+1 < len(tokens) && isKw(tokens[i], KwNo) && tokens[i+1].Kind == "WORD" {
+	for i+1 < len(tokens) && isKw(tokens[i], KwNo) && tokens[i+1].Kind == TokWord {
 		a := args
 		if !hasArgs {
 			a = []Node{t}
@@ -228,7 +228,7 @@ func parseFunType(tokens []*Token, line Pos) Node {
 		for i < k {
 			var t Node
 			t, i = parseParamType(tokens[:k], i, k)
-			if i >= k || !(tokens[i].Kind == "PART" || isKw(tokens[i], GA)) {
+			if i >= k || !(tokens[i].Kind == TokPart || isKw(tokens[i], GA)) {
 				raise(line, "関数の型では、引数の型の後に助詞を書いてください")
 			}
 			params = append(params, TypeParam{tokens[i].S, t})
@@ -238,7 +238,7 @@ func parseFunType(tokens []*Token, line Pos) Node {
 	} else {
 		rest = tokens
 	}
-	if len(rest) < 3 || !(rest[len(rest)-2].Kind == "PART" && rest[len(rest)-2].S == "を") || !isKw(rest[len(rest)-1], KwReturn) {
+	if len(rest) < 3 || !(rest[len(rest)-2].Kind == TokPart && rest[len(rest)-2].S == "を") || !isKw(rest[len(rest)-1], KwReturn) {
 		raise(line, "関数の型は「（数 を 受け取って 数 を 返すこと）」のように書きます")
 	}
 	return &TypeFun{params, parseTypeAll(rest[:len(rest)-2], line)}
@@ -249,9 +249,9 @@ func splitTopLevel(tokens []*Token, value string) [][]*Token {
 	var cur []*Token
 	depth := 0
 	for _, t := range tokens {
-		if t.Kind == "LP" {
+		if t.Kind == TokLp {
 			depth++
-		} else if t.Kind == "RP" {
+		} else if t.Kind == TokRp {
 			depth--
 		}
 		if depth == 0 && isKw(t, value) {
@@ -265,7 +265,7 @@ func splitTopLevel(tokens []*Token, value string) [][]*Token {
 }
 
 func checkName(t *Token) string {
-	if t.Kind != "WORD" {
+	if t.Kind != TokWord {
 		raise(t.Line, "名前に「"+t.Value()+"」は使えません")
 	}
 	if !t.Quoted && isAllHiragana(t.S) {
@@ -351,7 +351,7 @@ func qualifyTypeNames(nodes []*LNode, ctx *ParseContext) {
 	fix = func(ns []*LNode) {
 		for _, n := range ns {
 			for i, t := range n.Line.Tokens {
-				if t.Kind != "WORD" {
+				if t.Kind != TokWord {
 					continue
 				}
 				v := t.S
@@ -393,7 +393,7 @@ func localNames(nodes []*LNode) map[string]bool {
 		for _, n := range ns {
 			var toks []*Token
 			for _, t := range n.Line.Tokens {
-				if t.Kind != "SEP" {
+				if t.Kind != TokSep {
 					toks = append(toks, t)
 				}
 			}
@@ -402,23 +402,23 @@ func localNames(nodes []*LNode) map[string]bool {
 			}
 			depth := 0
 			for k, t := range toks {
-				if t.Kind == "LP" {
+				if t.Kind == TokLp {
 					depth++
-				} else if t.Kind == "RP" {
+				} else if t.Kind == TokRp {
 					depth--
 				} else if depth == 0 && isKw(t, KwTowa) {
 					head := toks[:k]
-					if len(head) == 1 && head[0].Kind == "WORD" {
+					if len(head) == 1 && head[0].Kind == TokWord {
 						names[head[0].S] = true
-					} else if len(head) > 0 && head[len(head)-1].Kind == "CALL" {
+					} else if len(head) > 0 && head[len(head)-1].Kind == TokCall {
 						d := 0
 						for j, h := range head {
-							if h.Kind == "LP" {
+							if h.Kind == TokLp {
 								d++
-							} else if h.Kind == "RP" {
+							} else if h.Kind == TokRp {
 								d--
 							}
-							if d == 0 && h.Kind == "WORD" && j+1 < len(head) && head[j+1].Kind == "PART" {
+							if d == 0 && h.Kind == TokWord && j+1 < len(head) && head[j+1].Kind == TokPart {
 								names[h.S] = true
 							}
 						}
@@ -436,7 +436,7 @@ func localNames(nodes []*LNode) map[string]bool {
 func tryParseTypedef(node *LNode) *TypeDef {
 	tokens := nosep(flatten(node))
 	towa := findTopLevel(tokens, KwTowa)
-	if towa != 1 || tokens[0].Kind != "WORD" {
+	if towa != 1 || tokens[0].Kind != TokWord {
 		return nil
 	}
 	body := splitTrailingKumi(tokens[2:])
@@ -482,7 +482,7 @@ func tryParseTypedef(node *LNode) *TypeDef {
 		if len(alt) == 0 {
 			raise(line, "「か」の前後に形を書いてください")
 		}
-		if len(alt) == 1 && alt[0].Kind == "WORD" {
+		if len(alt) == 1 && alt[0].Kind == TokWord {
 			ctors = append(ctors, Ctor{checkName(alt[0]), nil})
 			continue
 		}
@@ -508,7 +508,7 @@ func tryParseTypedef(node *LNode) *TypeDef {
 			typed = 1
 			for _, part := range splitTypedFields(alt[:len(alt)-2], last.Line) {
 				if len(part) < 3 || !isKw(part[1], KwWa) {
-					if hasKind(part, "LP") {
+					if hasKind(part, TokLp) {
 						raise(part[0].Line, typedStyleMixed)
 					}
 					l := last.Line
@@ -523,7 +523,7 @@ func tryParseTypedef(node *LNode) *TypeDef {
 			ctors = append(ctors, Ctor{cname, fields})
 			continue
 		}
-		if hasKind(alt[:len(alt)-2], "LP") {
+		if hasKind(alt[:len(alt)-2], TokLp) {
 			// 「番号 （数） と 名前 （文字列） の 品」: フィールド名の後ろのかっこに型を書く
 			if typed < 0 {
 				raise(last.Line, mixed)
@@ -584,11 +584,11 @@ func hasKind(tokens []*Token, kind string) bool {
 // splitTrailingKumi は空白の書き方で詰めて書いた最後の「の組」を「の 組」に分ける(「番号 と 名前 の組」)
 func splitTrailingKumi(body []*Token) []*Token {
 	n := len(body)
-	if n >= 2 && body[n-1].Kind == "WORD" && body[n-1].S == KwNo+KwKumi && !body[n-1].Quoted &&
-		!body[n-1].Qualified && (body[n-2].Kind == "WORD" || body[n-2].Kind == "RP") {
+	if n >= 2 && body[n-1].Kind == TokWord && body[n-1].S == KwNo+KwKumi && !body[n-1].Quoted &&
+		!body[n-1].Qualified && (body[n-2].Kind == TokWord || body[n-2].Kind == TokRp) {
 		last := body[n-1]
 		out := append([]*Token{}, body[:n-1]...)
-		return append(out, &Token{Kind: "KW", S: KwNo, Line: last.Line}, &Token{Kind: "KW", S: KwKumi, Line: last.Line})
+		return append(out, &Token{Kind: TokKw, S: KwNo, Line: last.Line}, &Token{Kind: TokKw, S: KwKumi, Line: last.Line})
 	}
 	return body
 }
@@ -607,13 +607,13 @@ func splitParenFields(tokens []*Token, line Pos) []parenField {
 			raise(line, "「と」の後にフィールド名が必要です")
 		}
 		nameTok := tokens[i]
-		if nameTok.Kind == "LP" {
+		if nameTok.Kind == TokLp {
 			raise(nameTok.Line, "かっこの前にフィールド名を書いてください(「番号 （数）」)")
 		}
 		if isKw(nameTok, KwWa) {
 			raise(nameTok.Line, typedStyleMixed)
 		}
-		if i+1 >= len(tokens) || tokens[i+1].Kind != "LP" {
+		if i+1 >= len(tokens) || tokens[i+1].Kind != TokLp {
 			if i+1 < len(tokens) && isKw(tokens[i+1], KwWa) {
 				raise(tokens[i+1].Line, typedStyleMixed)
 			}
@@ -652,12 +652,12 @@ func splitTypedFields(tokens []*Token, line Pos) [][]*Token {
 	out := [][]*Token{{}}
 	depth := 0
 	for _, t := range tokens {
-		if t.Kind == "LP" {
+		if t.Kind == TokLp {
 			depth++
-		} else if t.Kind == "RP" {
+		} else if t.Kind == TokRp {
 			depth--
 		}
-		if depth == 0 && t.Kind == "PART" && t.S == "で" {
+		if depth == 0 && t.Kind == TokPart && t.S == "で" {
 			if len(out[len(out)-1]) == 0 {
 				raise(t.Line, "「で」の前にフィールドを書いてください")
 			}

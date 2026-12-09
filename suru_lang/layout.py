@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .lexer import T_DO, T_KW
 from .errors import SuruError
 from .lexer import (
     CONTINUATION_KEYWORDS, EXT_BLOCK_WORDS, IKA_WORDS, KW_GA, KW_IF, KW_IJOU, Line, Token, is_kw, is_test_head,
@@ -49,7 +50,7 @@ def build_layout(lines: list[Line]) -> list[Node]:
             # 行頭が ならば/そうでなければ の行は前の文の続き。
             # 「… ならば 以下の手順です」の後は、深い行の「以上」で閉じていれば続ける(#190)
             first = ln.tokens[0]
-            if (nodes and not ln.closed and not nodes[-1].line.closed and first.kind == "KW" and first.value in CONTINUATION_KEYWORDS
+            if (nodes and not ln.closed and not nodes[-1].line.closed and first.kind == T_KW and first.value in CONTINUATION_KEYWORDS
                     and (not opens_ika(nodes[-1].line) or ika_closed_deep(nodes[-1]))):
                 prev = nodes[-1]
                 prev.children.append(node)
@@ -66,13 +67,13 @@ def build_layout(lines: list[Line]) -> list[Node]:
 def opens_ika(ln: Line) -> bool:
     """「… とは 以下の手順です」で終わる行か(「以下は「二倍」の試験です」だけの行も)"""
     toks = nosep(ln.tokens)
-    return bool(toks) and toks[-1].kind == "KW" and (toks[-1].value in IKA_WORDS or is_test_head(toks[-1]) and len(toks) == 1)
+    return bool(toks) and toks[-1].kind == T_KW and (toks[-1].value in IKA_WORDS or is_test_head(toks[-1]) and len(toks) == 1)
 
 
 def opens_ext_block(ln: Line) -> bool:
     """「以下は外部の入出力動作です」「以下は外部の関数です」(「以下の外部の…」も)だけの行か"""
     toks = nosep(ln.tokens)
-    return len(toks) == 1 and toks[0].kind == "KW" and toks[0].value in EXT_BLOCK_WORDS
+    return len(toks) == 1 and toks[0].kind == T_KW and toks[0].value in EXT_BLOCK_WORDS
 
 
 def ika_closed_deep(n: Node) -> bool:
@@ -126,7 +127,7 @@ def _close_one(nodes: list[Node], i: int) -> tuple[Node, int]:
         return n, i
     j = next((k for k, c in enumerate(n.children) if is_ijou(c.line)), None)
     if j is not None and j < len(n.children) - 1 and not is_test_head(nosep(n.line.tokens)[-1]) and all(
-            nosep(c.line.tokens)[0].kind == "KW" and nosep(c.line.tokens)[0].value in CONTINUATION_KEYWORDS
+            nosep(c.line.tokens)[0].kind == T_KW and nosep(c.line.tokens)[0].value in CONTINUATION_KEYWORDS
             for c in n.children[j + 1:]):
         # 「もし … ならば 以下の手順です」+ 深い行 + 「以上」の後に「そうでなければ …」(#190):
         # 手順の文を DO の字句にして行に入れ、続きの行を深い行として残す
@@ -135,8 +136,8 @@ def _close_one(nodes: list[Node], i: int) -> tuple[Node, int]:
             word = nosep(n.line.tokens)[-1].value
             raise SuruError(f"「{word}です」と「{KW_IJOU}」の間に文がありません", n.line.number)
         toks = n.line.tokens
-        k = max(x for x, t in enumerate(toks) if t.kind == "KW" and t.value in IKA_WORDS)
-        do = Token("DO", body, toks[k].line, toks[k].value)
+        k = max(x for x, t in enumerate(toks) if t.kind == T_KW and t.value in IKA_WORDS)
+        do = Token(T_DO, body, toks[k].line, toks[k].value)
         n.line = Line(n.line.indent, list(toks[:k]) + [do] + list(toks[k + 1:]), n.line.number, n.line.closed)
         n.children = rest
         return n, i

@@ -167,11 +167,11 @@ var CStructValueTypes = map[string]string{
 
 const cStructTypesText = "符号付き8・16・32・64、符号なし8・16・32・64、単精度・小数・番地・真偽か、別の C構造体の型"
 
-func isCStructWord(t *Token) bool { return t.Kind == "WORD" && t.S == CStruct && !t.Quoted }
+func isCStructWord(t *Token) bool { return t.Kind == TokWord && t.S == CStruct && !t.Quoted }
 
 // cFieldType は C構造体のフィールドの型の字句を、C の型の名前(スカラーか C構造体の型)にする
 func (c *ParseContext) cFieldType(td *TypeDef, field string, toks []*Token, tds []*TypeDef) string {
-	if len(toks) == 1 && toks[0].Kind == "WORD" {
+	if len(toks) == 1 && toks[0].Kind == TokWord {
 		name := toks[0].S
 		if _, ok := CStructValueTypes[name]; ok {
 			return name
@@ -190,7 +190,7 @@ func (c *ParseContext) cFieldType(td *TypeDef, field string, toks []*Token, tds 
 		line = toks[0].Line
 	}
 	what := ""
-	if len(toks) == 1 && toks[0].Kind == "WORD" {
+	if len(toks) == 1 && toks[0].Kind == TokWord {
 		what = "「" + toks[0].S + "」"
 	}
 	raise(line, "C構造体「"+td.Name+"」のフィールド「"+field+"」の型"+what+"は C の型ではありません(書けるのは "+cStructTypesText+")")
@@ -314,7 +314,7 @@ func (c *ParseContext) add(td *TypeDef) {
 
 var curCtx = NewParseContext(".")
 
-func isCtor(t *Token) bool { return t != nil && t.Kind == "WORD" && curCtx.Ctors.Has(t.S) }
+func isCtor(t *Token) bool { return t != nil && t.Kind == TokWord && curCtx.Ctors.Has(t.S) }
 
 func isNullary(name string) bool {
 	info, ok := curCtx.Ctors.Get(name)

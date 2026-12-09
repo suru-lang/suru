@@ -124,6 +124,25 @@ func setOf(xs ...string) map[string]bool {
 	return m
 }
 
+// 字句の種類(Token.Kind)。打ち間違いが黙って通らないように、文字列でなくこの名前で書く(#298)。
+// Python 版の suru_lang/lexer.py の T_… と同じ値
+const (
+	TokNum    = "NUM"
+	TokStr    = "STR"
+	TokOp     = "OP"
+	TokLp     = "LP"
+	TokRp     = "RP"
+	TokWord   = "WORD"
+	TokKw     = "KW"
+	TokPart   = "PART"
+	TokCall   = "CALL"
+	TokPeriod = "PERIOD"
+	TokSep    = "SEP"
+	TokDo     = "DO"
+	TokDerive = "DERIVE"
+	TokQuasi  = "QUASI"
+)
+
 // Token の種類: NUM STR OP LP RP WORD KW PART CALL PERIOD SEP
 type Token struct {
 	Kind    string
@@ -143,7 +162,7 @@ type Token struct {
 
 // Value は Python の str(tok.value) にあたる表示
 func (t *Token) Value() string {
-	if t.Kind == "NUM" {
+	if t.Kind == TokNum {
 		return t.N.String()
 	}
 	return t.S
@@ -175,16 +194,16 @@ func hiraganaNameError(name string, line Pos) *SuruError {
 
 func callToken(stem, form string, line Pos) *Token {
 	if form == Dearu || form == Denai {
-		return &Token{Kind: "CALL", S: stem + Dearu, Line: line, Form: Suru, Negated: form == Denai}
+		return &Token{Kind: TokCall, S: stem + Dearu, Line: line, Form: Suru, Negated: form == Denai}
 	}
 	if form == Dearukoto {
-		return &Token{Kind: "CALL", S: stem + Dearu, Line: line, Form: Koto}
+		return &Token{Kind: TokCall, S: stem + Dearu, Line: line, Form: Koto}
 	}
 	f := form
 	if p, ok := politeForms[form]; ok {
 		f = p
 	}
-	return &Token{Kind: "CALL", S: stem + Suru, Line: line, Form: f}
+	return &Token{Kind: TokCall, S: stem + Suru, Line: line, Form: f}
 }
 
 func isPredicate(name string) bool { return strings.HasSuffix(name, Dearu) }
@@ -388,7 +407,7 @@ const (
 func testHead(name string) string { return testHeadOpen + name + testHeadClose }
 
 func isTestHead(t *Token) bool {
-	return t != nil && t.Kind == "KW" && strings.HasPrefix(t.S, testHeadOpen) && strings.HasSuffix(t.S, testHeadClose)
+	return t != nil && t.Kind == TokKw && strings.HasPrefix(t.S, testHeadOpen) && strings.HasSuffix(t.S, testHeadClose)
 }
 
 func testHeadName(t *Token) string {
@@ -404,39 +423,39 @@ func classify(word string, line Pos, quoted bool) ([]*Token, error) {
 		if call != nil {
 			return []*Token{call}, nil
 		}
-		return []*Token{{Kind: "WORD", S: word, Line: line, Quoted: true}}, nil
+		return []*Token{{Kind: TokWord, S: word, Line: line, Quoted: true}}, nil
 	}
 	n := nfkc(word)
 	if op, ok := operators[n]; ok {
-		return []*Token{tok("OP", op, line)}, nil
+		return []*Token{tok(TokOp, op, line)}, nil
 	}
 	if op, ok := operators[word]; ok {
-		return []*Token{tok("OP", op, line)}, nil
+		return []*Token{tok(TokOp, op, line)}, nil
 	}
 	if v, ok := pyInt(n); ok {
-		return []*Token{{Kind: "NUM", N: numInt(v), Line: line}}, nil
+		return []*Token{{Kind: TokNum, N: numInt(v), Line: line}}, nil
 	}
 	if f, ok := pyFloat(n); ok {
-		return []*Token{{Kind: "NUM", N: numFloat(f), Line: line}}, nil
+		return []*Token{{Kind: TokNum, N: numFloat(f), Line: line}}, nil
 	}
 	if particleSet[word] {
-		return []*Token{tok("PART", word, line)}, nil
+		return []*Token{tok(TokPart, word, line)}, nil
 	}
 	if keywords[word] {
-		return []*Token{tok("KW", word, line)}, nil
+		return []*Token{tok(TokKw, word, line)}, nil
 	}
 	if strings.HasSuffix(word, Desu) && len(word) > len(Desu) {
 		rest, err := classify(word[:len(word)-len(Desu)], line, false)
 		if err != nil {
 			return nil, err
 		}
-		return append(rest, tok("KW", Desu, line)), nil
+		return append(rest, tok(TokKw, Desu, line)), nil
 	}
 	if word == "真" || word == "偽" {
-		return []*Token{{Kind: "NUM", N: numBool(word == "真"), Line: line}}, nil
+		return []*Token{{Kind: TokNum, N: numBool(word == "真"), Line: line}}, nil
 	}
 	if word == KwEmpty {
-		return []*Token{{Kind: "NUM", N: numEmpty(), Line: line}}, nil
+		return []*Token{{Kind: TokNum, N: numEmpty(), Line: line}}, nil
 	}
 	for _, p := range particles {
 		if strings.HasPrefix(word, p) {
@@ -445,14 +464,14 @@ func classify(word string, line Pos, quoted bool) ([]*Token, error) {
 				r0, _ := utf8.DecodeRuneInString(rest)
 				if !isHiragana(r0) {
 					if rest == KwReturn || rest == KwHensu || rest == KwHensuPolite {
-						return []*Token{tok("PART", p, line), tok("KW", rest, line)}, nil
+						return []*Token{tok(TokPart, p, line), tok(TokKw, rest, line)}, nil
 					}
 					call, err := classifyCall(rest, line)
 					if err != nil {
 						return nil, err
 					}
 					if call != nil {
-						return []*Token{tok("PART", p, line), call}, nil
+						return []*Token{tok(TokPart, p, line), call}, nil
 					}
 				}
 			}
@@ -465,7 +484,7 @@ func classify(word string, line Pos, quoted bool) ([]*Token, error) {
 	if call != nil {
 		return []*Token{call}, nil
 	}
-	return []*Token{tok("WORD", word, line)}, nil
+	return []*Token{tok(TokWord, word, line)}, nil
 }
 
 func isSpace(c rune) bool   { return c == ' ' || c == '　' || c == '\t' }
@@ -556,7 +575,7 @@ func tokenizeLine(text string, line int) ([]*Token, error) {
 			if j < 0 {
 				return nil, errAt(here, "文字列の「に対応する」がありません")
 			}
-			tokens = append(tokens, tok("STR", string(rs[i+1:j]), here))
+			tokens = append(tokens, tok(TokStr, string(rs[i+1:j]), here))
 			i = j
 		case c == '『':
 			j, err := findNameClose(rs, i, here)
@@ -570,12 +589,12 @@ func tokenizeLine(text string, line int) ([]*Token, error) {
 			if err := flush(); err != nil {
 				return nil, err
 			}
-			tokens = append(tokens, tok("LP", "(", here))
+			tokens = append(tokens, tok(TokLp, "(", here))
 		case isClose(c):
 			if err := flush(); err != nil {
 				return nil, err
 			}
-			tokens = append(tokens, tok("RP", ")", here))
+			tokens = append(tokens, tok(TokRp, ")", here))
 		case c == '・':
 			return nil, reservedError(here)
 		case c == '【' || c == '】':
@@ -597,49 +616,49 @@ func joinIka(tokens []*Token) []*Token {
 	for i := 0; i < len(tokens); i++ {
 		t := tokens[i]
 		// 「以下は「二倍」の試験です」「以下 は 「二倍」 の 試験 です」(#193)
-		if t.Kind == "WORD" && !t.Quoted && t.S == "以下は" && i+2 < len(tokens) && tokens[i+1].Kind == "STR" &&
-			tokens[i+2].Kind == "WORD" && !tokens[i+2].Quoted && (tokens[i+2].S == "の試験" || tokens[i+2].S == "の試験です") {
-			out = append(out, tok("KW", testHead(tokens[i+1].S), t.Line))
+		if t.Kind == TokWord && !t.Quoted && t.S == "以下は" && i+2 < len(tokens) && tokens[i+1].Kind == TokStr &&
+			tokens[i+2].Kind == TokWord && !tokens[i+2].Quoted && (tokens[i+2].S == "の試験" || tokens[i+2].S == "の試験です") {
+			out = append(out, tok(TokKw, testHead(tokens[i+1].S), t.Line))
 			i += 2
 			continue
 		}
-		if t.Kind == "WORD" && !t.Quoted && t.S == "以下" && i+4 < len(tokens) && isKw(tokens[i+1], KwWa) &&
-			tokens[i+2].Kind == "STR" && (isKw(tokens[i+3], KwNo) || isPart(tokens[i+3], KwNo)) &&
-			tokens[i+4].Kind == "WORD" && !tokens[i+4].Quoted && tokens[i+4].S == "試験" {
-			out = append(out, tok("KW", testHead(tokens[i+2].S), t.Line))
+		if t.Kind == TokWord && !t.Quoted && t.S == "以下" && i+4 < len(tokens) && isKw(tokens[i+1], KwWa) &&
+			tokens[i+2].Kind == TokStr && (isKw(tokens[i+3], KwNo) || isPart(tokens[i+3], KwNo)) &&
+			tokens[i+4].Kind == TokWord && !tokens[i+4].Quoted && tokens[i+4].S == "試験" {
+			out = append(out, tok(TokKw, testHead(tokens[i+2].S), t.Line))
 			i += 4
 			continue
 		}
-		if t.Kind == "WORD" && !t.Quoted && (ikaWords[t.S] || extBlockWords[t.S] || t.S == KwIkaExport) {
-			out = append(out, tok("KW", t.S, t.Line))
+		if t.Kind == TokWord && !t.Quoted && (ikaWords[t.S] || extBlockWords[t.S] || t.S == KwIkaExport) {
+			out = append(out, tok(TokKw, t.S, t.Line))
 			continue
 		}
-		if t.Kind == "WORD" && !t.Quoted && t.S == "以下" && i+4 < len(tokens) &&
+		if t.Kind == TokWord && !t.Quoted && t.S == "以下" && i+4 < len(tokens) &&
 			(isKw(tokens[i+1], KwNo) || isKw(tokens[i+1], KwWa)) &&
-			tokens[i+2].Kind == "WORD" && !tokens[i+2].Quoted && tokens[i+2].S == "外部" &&
-			isKw(tokens[i+3], KwNo) && tokens[i+4].Kind == "WORD" && !tokens[i+4].Quoted &&
+			tokens[i+2].Kind == TokWord && !tokens[i+2].Quoted && tokens[i+2].S == "外部" &&
+			isKw(tokens[i+3], KwNo) && tokens[i+4].Kind == TokWord && !tokens[i+4].Quoted &&
 			extBlockWords["以下"+tokens[i+1].S+"外部の"+tokens[i+4].S] {
-			out = append(out, tok("KW", "以下"+tokens[i+1].S+"外部の"+tokens[i+4].S, t.Line))
+			out = append(out, tok(TokKw, "以下"+tokens[i+1].S+"外部の"+tokens[i+4].S, t.Line))
 			i += 4
 			continue
 		}
 		// 「以下 は 外部 に 出す 関数」「以下 は 外部に出す関数」(#208)
-		if t.Kind == "WORD" && !t.Quoted && t.S == "以下" && i+2 < len(tokens) && isKw(tokens[i+1], KwWa) &&
+		if t.Kind == TokWord && !t.Quoted && t.S == "以下" && i+2 < len(tokens) && isKw(tokens[i+1], KwWa) &&
 			isPlainWord(tokens[i+2], "外部に出す関数") {
-			out = append(out, tok("KW", KwIkaExport, t.Line))
+			out = append(out, tok(TokKw, KwIkaExport, t.Line))
 			i += 2
 			continue
 		}
-		if t.Kind == "WORD" && !t.Quoted && t.S == "以下" && i+5 < len(tokens) && isKw(tokens[i+1], KwWa) &&
+		if t.Kind == TokWord && !t.Quoted && t.S == "以下" && i+5 < len(tokens) && isKw(tokens[i+1], KwWa) &&
 			isPlainWord(tokens[i+2], "外部") && isPartS(tokens[i+3], "に") && isPlainWord(tokens[i+4], "出す") &&
 			isPlainWord(tokens[i+5], "関数") {
-			out = append(out, tok("KW", KwIkaExport, t.Line))
+			out = append(out, tok(TokKw, KwIkaExport, t.Line))
 			i += 5
 			continue
 		}
-		if t.Kind == "WORD" && !t.Quoted && t.S == "以下" && i+2 < len(tokens) && isKw(tokens[i+1], KwNo) &&
-			tokens[i+2].Kind == "WORD" && !tokens[i+2].Quoted && ikaWords["以下の"+tokens[i+2].S] {
-			out = append(out, tok("KW", "以下の"+tokens[i+2].S, t.Line))
+		if t.Kind == TokWord && !t.Quoted && t.S == "以下" && i+2 < len(tokens) && isKw(tokens[i+1], KwNo) &&
+			tokens[i+2].Kind == TokWord && !tokens[i+2].Quoted && ikaWords["以下の"+tokens[i+2].S] {
+			out = append(out, tok(TokKw, "以下の"+tokens[i+2].S, t.Line))
 			i += 2
 			continue
 		}
@@ -648,7 +667,7 @@ func joinIka(tokens []*Token) []*Token {
 	return out
 }
 
-func isPlainWord(t *Token, s string) bool { return t.Kind == "WORD" && !t.Quoted && t.S == s }
+func isPlainWord(t *Token, s string) bool { return t.Kind == TokWord && !t.Quoted && t.S == s }
 
 func joinModuleNames(tokens []*Token, modules map[string]bool) ([]*Token, error) {
 	var out []*Token
@@ -662,17 +681,17 @@ func joinModuleNames(tokens []*Token, modules map[string]bool) ([]*Token, error)
 		if i+2 < len(tokens) {
 			name = tokens[i+2]
 		}
-		if t.Kind == "WORD" && strings.HasSuffix(t.S, ModuleMark) && modules[strings.TrimSuffix(t.S, ModuleMark)] &&
-			nxt != nil && nxt.Kind == "KW" && nxt.S == KwNo {
-			if name == nil || (name.Kind != "WORD" && name.Kind != "CALL") {
+		if t.Kind == TokWord && strings.HasSuffix(t.S, ModuleMark) && modules[strings.TrimSuffix(t.S, ModuleMark)] &&
+			nxt != nil && nxt.Kind == TokKw && nxt.S == KwNo {
+			if name == nil || (name.Kind != TokWord && name.Kind != TokCall) {
 				return nil, errAt(t.Line, "「"+t.S+"の」の後には、読み込んだファイルの中の名前を書いてください")
 			}
 			out = append(out, &Token{Kind: name.Kind, S: t.S + "の" + name.S, Line: t.Line, Form: name.Form, Quoted: name.Quoted, Negated: name.Negated})
 			i += 3
 			continue
 		}
-		if t.Kind == "WORD" && strings.HasSuffix(t.S, ModuleSep) && modules[strings.TrimSuffix(t.S, ModuleSep)] &&
-			nxt != nil && (nxt.Kind == "WORD" || nxt.Kind == "CALL") {
+		if t.Kind == TokWord && strings.HasSuffix(t.S, ModuleSep) && modules[strings.TrimSuffix(t.S, ModuleSep)] &&
+			nxt != nil && (nxt.Kind == TokWord || nxt.Kind == TokCall) {
 			out = append(out, &Token{Kind: nxt.Kind, S: t.S + nxt.S, Line: t.Line, Form: nxt.Form, Quoted: nxt.Quoted, Negated: nxt.Negated})
 			i += 2
 			continue
@@ -686,12 +705,12 @@ func joinModuleNames(tokens []*Token, modules map[string]bool) ([]*Token, error)
 func dropDesu(tokens []*Token) ([]*Token, error) {
 	var out []*Token
 	for i, t := range tokens {
-		if t.Kind == "KW" && t.S == Desu {
+		if t.Kind == TokKw && t.S == Desu {
 			var nxt *Token
 			if i+1 < len(tokens) {
 				nxt = tokens[i+1]
 			}
-			if nxt == nil || nxt.Kind == "PERIOD" || nxt.Kind == "SEP" || nxt.Kind == "RP" || isKw(nxt, KwElse) {
+			if nxt == nil || nxt.Kind == TokPeriod || nxt.Kind == TokSep || nxt.Kind == TokRp || isKw(nxt, KwElse) {
 				continue
 			}
 			return nil, errAt(t.Line, "「です」は文の終わり(「。」の前)にだけ書けます")
@@ -823,7 +842,7 @@ func splitOperators(text string, line Pos) ([]*Token, error) {
 			if i+size <= len(n) {
 				op := string(n[i : i+size])
 				if v, ok := operators[op]; ok {
-					out = append(out, tok("OP", v, line))
+					out = append(out, tok(TokOp, v, line))
 					i += size
 					found = true
 					break
@@ -901,13 +920,13 @@ func splitHiragana(text string, line Pos, afterName, afterValue bool) ([]string,
 
 func hiraganaWordToken(w string, line Pos) (*Token, error) {
 	if particleSet[w] {
-		return tok("PART", w, line), nil
+		return tok(TokPart, w, line), nil
 	}
 	if keywords[w] {
-		return tok("KW", w, line), nil
+		return tok(TokKw, w, line), nil
 	}
 	if w == "それぞれ" {
-		return tok("WORD", w, line), nil
+		return tok(TokWord, w, line), nil
 	}
 	return nil, errAt(line, "「"+w+"」の前に関数名(漢字かカタカナ)が必要です")
 }
@@ -981,28 +1000,28 @@ func segmentRun(pieces []piece, line Pos) ([]*Token, error) {
 		case "NAME", "QNAME":
 			switch {
 			case p.cls == "NAME" && (p.text == "真" || p.text == "偽"):
-				tokens = append(tokens, &Token{Kind: "NUM", N: numBool(p.text == "真"), Line: here})
+				tokens = append(tokens, &Token{Kind: TokNum, N: numBool(p.text == "真"), Line: here})
 			case p.cls == "NAME" && p.text == KwEmpty:
-				tokens = append(tokens, &Token{Kind: "NUM", N: numEmpty(), Line: here})
+				tokens = append(tokens, &Token{Kind: TokNum, N: numEmpty(), Line: here})
 			case p.cls == "NAME" && kanjiKeywords[p.text]:
-				tokens = append(tokens, tok("KW", p.text, here))
+				tokens = append(tokens, tok(TokKw, p.text, here))
 			default:
-				tokens = append(tokens, &Token{Kind: "WORD", S: p.text, Line: here, Quoted: p.cls == "QNAME"})
+				tokens = append(tokens, &Token{Kind: TokWord, S: p.text, Line: here, Quoted: p.cls == "QNAME"})
 			}
 		case "MIXED":
-			kind := "WORD"
+			kind := TokWord
 			if keywords[p.text] {
-				kind = "KW"
+				kind = TokKw
 			}
 			tokens = append(tokens, tok(kind, p.text, here))
 		case "DIGIT":
 			n := nfkc(p.text)
 			if strings.Contains(n, ".") {
 				f, _ := pyFloat(n)
-				tokens = append(tokens, &Token{Kind: "NUM", N: numFloat(f), Line: here})
+				tokens = append(tokens, &Token{Kind: TokNum, N: numFloat(f), Line: here})
 			} else {
 				v, _ := pyInt(n)
-				tokens = append(tokens, &Token{Kind: "NUM", N: numInt(v), Line: here})
+				tokens = append(tokens, &Token{Kind: TokNum, N: numInt(v), Line: here})
 			}
 		case "OP":
 			ts, err := splitOperators(p.text, here)
@@ -1092,7 +1111,7 @@ func tokenizePunctLine(text string, line int) ([]*Token, error) {
 			if err := flush(); err != nil {
 				return nil, err
 			}
-			tokens = append(tokens, tok("SEP", Comma, here))
+			tokens = append(tokens, tok(TokSep, Comma, here))
 		case isComment(c) && len(buf) == 0 && len(run) == 0:
 			i = n
 			continue
@@ -1104,7 +1123,7 @@ func tokenizePunctLine(text string, line int) ([]*Token, error) {
 			if j < 0 {
 				return nil, errAt(here, "文字列の「に対応する」がありません")
 			}
-			tokens = append(tokens, tok("STR", string(rs[i+1:j]), here))
+			tokens = append(tokens, tok(TokStr, string(rs[i+1:j]), here))
 			i = j
 		case c == '『':
 			j, err := findNameClose(rs, i, here)
@@ -1121,17 +1140,17 @@ func tokenizePunctLine(text string, line int) ([]*Token, error) {
 			if err := flush(); err != nil {
 				return nil, err
 			}
-			tokens = append(tokens, tok("LP", "(", here))
+			tokens = append(tokens, tok(TokLp, "(", here))
 		case isClose(c):
 			if err := flush(); err != nil {
 				return nil, err
 			}
-			tokens = append(tokens, tok("RP", ")", here))
+			tokens = append(tokens, tok(TokRp, ")", here))
 		case c == '。':
 			if err := flush(); err != nil {
 				return nil, err
 			}
-			tokens = append(tokens, tok("PERIOD", Period, here))
+			tokens = append(tokens, tok(TokPeriod, Period, here))
 		case c == '・':
 			return nil, reservedError(here)
 		case c == '【' || c == '】':
@@ -1289,11 +1308,11 @@ func depthZeroPeriods(tokens []*Token) []int {
 	var out []int
 	for i, t := range tokens {
 		switch {
-		case t.Kind == "LP":
+		case t.Kind == TokLp:
 			depth++
-		case t.Kind == "RP":
+		case t.Kind == TokRp:
 			depth--
-		case t.Kind == "PERIOD" && depth <= 0:
+		case t.Kind == TokPeriod && depth <= 0:
 			out = append(out, i)
 		}
 	}
@@ -1314,10 +1333,10 @@ func splitSentences(tokens []*Token) [][]*Token {
 
 func stripSeps(tokens []*Token) []*Token {
 	i, j := 0, len(tokens)
-	for i < j && tokens[i].Kind == "SEP" {
+	for i < j && tokens[i].Kind == TokSep {
 		i++
 	}
-	for j > i && tokens[j-1].Kind == "SEP" {
+	for j > i && tokens[j-1].Kind == TokSep {
 		j--
 	}
 	return tokens[i:j]
@@ -1326,7 +1345,7 @@ func stripSeps(tokens []*Token) []*Token {
 func nosep(tokens []*Token) []*Token {
 	out := make([]*Token, 0, len(tokens))
 	for _, t := range tokens {
-		if t.Kind != "SEP" {
+		if t.Kind != TokSep {
 			out = append(out, t)
 		}
 	}
@@ -1389,7 +1408,7 @@ func splitSourceLines(source string) ([]*Line, error) {
 				names = append(names, x[1])
 			}
 			p := Pos{number, 0, curPosFile}
-			lines = append(lines, &Line{Indent: indent, Tokens: []*Token{{Kind: "DERIVE", S: m[1], Line: p}}, Number: p, Derive: names})
+			lines = append(lines, &Line{Indent: indent, Tokens: []*Token{{Kind: TokDerive, S: m[1], Line: p}}, Number: p, Derive: names})
 			k++
 			continue
 		}
@@ -1404,9 +1423,9 @@ func splitSourceLines(source string) ([]*Line, error) {
 				if err != nil {
 					return nil, err
 				}
-				toks = append(toks, &Token{Kind: "KW", S: KwTowa, Line: Pos{number, 0, curPosFile}})
+				toks = append(toks, &Token{Kind: TokKw, S: KwTowa, Line: Pos{number, 0, curPosFile}})
 			}
-			toks = append(toks, &Token{Kind: "QUASI", S: name, Line: Pos{number, 0, curPosFile}})
+			toks = append(toks, &Token{Kind: TokQuasi, S: name, Line: Pos{number, 0, curPosFile}})
 			lines = append(lines, &Line{Indent: indent, Tokens: toks, Number: Pos{number, 0, curPosFile},
 				HasQuasi: true, Quasi: body, QuasiEnd: end + 1})
 			k = end + 1

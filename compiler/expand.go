@@ -113,7 +113,7 @@ func skipQuasi(nodes []*LNode) []*LNode {
 		if !n.Line.HasQuasi {
 			n.Children = skipQuasi(n.Children)
 			for _, t := range n.Line.Tokens {
-				if t.Kind == "DO" {
+				if t.Kind == TokDo {
 					t.Do = skipQuasi(t.Do)
 				}
 			}
@@ -125,7 +125,7 @@ func skipQuasi(nodes []*LNode) []*LNode {
 			continue
 		}
 		line := n.Line.Number
-		body := append(append([]*Token{}, toks[:len(toks)-1]...), &Token{Kind: "STR", S: n.Line.Quasi, Line: line})
+		body := append(append([]*Token{}, toks[:len(toks)-1]...), &Token{Kind: TokStr, S: n.Line.Quasi, Line: line})
 		n.Line = &Line{Indent: n.Line.Indent, Tokens: body, Number: line, Closed: n.Line.Closed}
 		out = append(out, n)
 	}
@@ -146,7 +146,7 @@ func expandQuasi(nodes []*LNode, mods []*Module, depth int, top bool, ctx *Parse
 		if !n.Line.HasQuasi {
 			n.Children = expandQuasi(n.Children, mods, depth, false, ctx)
 			for _, t := range n.Line.Tokens {
-				if t.Kind == "DO" {
+				if t.Kind == TokDo {
 					t.Do = expandQuasi(t.Do, mods, depth, false, ctx)
 				}
 			}
@@ -187,8 +187,8 @@ func expandQuasi(nodes []*LNode, mods []*Module, depth int, top bool, ctx *Parse
 		head := append([]*Token{}, toks[:len(toks)-1]...)
 		switch {
 		case len(made) == 1 && len(made[0].Children) == 0:
-			body := append(append(head, &Token{Kind: "LP", S: "(", Line: line}), made[0].Line.Tokens...)
-			body = append(body, &Token{Kind: "RP", S: ")", Line: line})
+			body := append(append(head, &Token{Kind: TokLp, S: "(", Line: line}), made[0].Line.Tokens...)
+			body = append(body, &Token{Kind: TokRp, S: ")", Line: line})
 			n.Line = &Line{Indent: n.Line.Indent, Tokens: body, Number: line, Closed: n.Line.Closed}
 		case len(made) > 0:
 			n.Line = &Line{Indent: n.Line.Indent, Tokens: head, Number: line, Closed: n.Line.Closed}

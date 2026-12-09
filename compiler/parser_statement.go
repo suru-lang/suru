@@ -19,14 +19,14 @@ func parseDefinitionHead(tokens []*Token, line Pos) (string, []Param, bool) {
 		raise(line, "「とは」の前に定義する名前が必要です")
 	}
 	last := tokens[len(tokens)-1]
-	if last.Kind == "CALL" && isPredicate(last.S) {
+	if last.Kind == TokCall && isPredicate(last.S) {
 		if last.Negated {
 			raise(last.Line, "述語は「…である」の形で定義してください(「…でない」は自動で使えます)")
 		}
 		nt := make([]*Token, len(tokens))
 		for i, t := range tokens {
 			if isKw(t, KwGa) {
-				nt[i] = tok("PART", GA, t.Line)
+				nt[i] = tok(TokPart, GA, t.Line)
 			} else {
 				nt[i] = t
 			}
@@ -34,14 +34,14 @@ func parseDefinitionHead(tokens []*Token, line Pos) (string, []Param, bool) {
 		tokens = nt
 	}
 	for _, t := range tokens {
-		if t.Kind == "WORD" && !t.Quoted && isAllHiragana(t.S) && t.S != "それぞれ" {
+		if t.Kind == TokWord && !t.Quoted && isAllHiragana(t.S) && t.S != "それぞれ" {
 			panic(hiraganaNameError(t.S, t.Line))
 		}
 	}
-	if last.Kind == "WORD" && len(tokens) == 1 {
+	if last.Kind == TokWord && len(tokens) == 1 {
 		return last.S, nil, false
 	}
-	if last.Kind != "CALL" || last.Form != Suru {
+	if last.Kind != TokCall || last.Form != Suru {
 		panic(notSuruError(last))
 	}
 	for _, t := range tokens[:len(tokens)-1] {
@@ -54,17 +54,17 @@ func parseDefinitionHead(tokens []*Token, line Pos) (string, []Param, bool) {
 	var prev *Token
 	for _, t := range tokens[:len(tokens)-1] {
 		switch {
-		case t.Kind == "WORD":
+		case t.Kind == TokWord:
 			if len(names) > 0 && !isKw(prev, KwTo) {
 				raise(t.Line, "引数名の後には助詞(を・に・で・から・へ・より)が必要です")
 			}
 			names = append(names, t.S)
 		case isKw(t, KwTo):
-			if len(names) == 0 || prev.Kind != "WORD" {
+			if len(names) == 0 || prev.Kind != TokWord {
 				raise(t.Line, "「と」の前に引数名が必要です")
 			}
-		case t.Kind == "PART":
-			if len(names) == 0 || prev.Kind != "WORD" {
+		case t.Kind == TokPart:
+			if len(names) == 0 || prev.Kind != TokWord {
 				raise(t.Line, "助詞「"+t.S+"」の前に引数名が必要です")
 			}
 			for _, q := range params {
@@ -92,13 +92,13 @@ func parseDefinitionHead(tokens []*Token, line Pos) (string, []Param, bool) {
 
 func isPatternToken(t *Token) bool {
 	switch t.Kind {
-	case "NUM", "STR", "LP", "RP", "OP":
+	case TokNum, TokStr, TokLp, TokRp, TokOp:
 		return true
 	}
-	if t.Kind == "KW" && (t.S == KwNo || t.S == KwWa) {
+	if t.Kind == TokKw && (t.S == KwNo || t.S == KwWa) {
 		return true
 	}
-	return t.Kind == "WORD" && isNullary(t.S)
+	return t.Kind == TokWord && isNullary(t.S)
 }
 
 func parsePatternHead(tokens []*Token, line Pos) []Param {
@@ -110,13 +110,13 @@ func parsePatternHead(tokens []*Token, line Pos) []Param {
 	var cur []*Token
 	depth := 0
 	for k, t := range tokens {
-		if t.Kind == "LP" {
+		if t.Kind == TokLp {
 			depth++
-		} else if t.Kind == "RP" {
+		} else if t.Kind == TokRp {
 			depth--
 		}
-		namedAnd := isPart(t, "で") && k+2 < len(tokens) && tokens[k+1].Kind == "WORD" && isKw(tokens[k+2], KwWa)
-		if t.Kind == "PART" && depth == 0 && !namedAnd {
+		namedAnd := isPart(t, "で") && k+2 < len(tokens) && tokens[k+1].Kind == TokWord && isKw(tokens[k+2], KwWa)
+		if t.Kind == TokPart && depth == 0 && !namedAnd {
 			if len(cur) == 0 {
 				raise(t.Line, "助詞「"+t.S+"」の前に引数が必要です")
 			}
@@ -312,9 +312,9 @@ func findTopLevel(tokens []*Token, value string) int {
 	depth := 0
 	for i, t := range tokens {
 		switch {
-		case t.Kind == "LP":
+		case t.Kind == TokLp:
 			depth++
-		case t.Kind == "RP":
+		case t.Kind == TokRp:
 			depth--
 		case depth == 0 && isKw(t, value):
 			return i
@@ -335,16 +335,16 @@ func indexOf(raw []*Token, t *Token) int {
 // withChildren は行のトークンに深い行を続ける。「以下の手順です」で終わる行なら、深い行(手順の文)を1つの DO トークンにする
 func withChildren(tokens []*Token, children []*LNode) []*Token {
 	ts := nosep(tokens)
-	if len(children) > 0 && len(ts) > 0 && ts[len(ts)-1].Kind == "KW" && ikaWords[ts[len(ts)-1].S] {
+	if len(children) > 0 && len(ts) > 0 && ts[len(ts)-1].Kind == TokKw && ikaWords[ts[len(ts)-1].S] {
 		last := ts[len(ts)-1]
 		k := indexOf(tokens, last)
 		out := append([]*Token{}, tokens[:k]...)
-		out = append(out, &Token{Kind: "DO", S: last.S, Form: last.S, Line: last.Line, Do: children})
+		out = append(out, &Token{Kind: TokDo, S: last.S, Form: last.S, Line: last.Line, Do: children})
 		return append(out, tokens[k+1:]...)
 	}
 	out := append([]*Token{}, tokens...)
 	for _, c := range children {
-		sep := tok("SEP", "", c.Line.Number)
+		sep := tok(TokSep, "", c.Line.Number)
 		sep.SepIndent = c.Line.Indent + 1
 		out = append(out, sep)
 		out = append(out, flatten(c)...)
@@ -448,7 +448,7 @@ func parseStatement(node *LNode) Node {
 			return parseTestBlock(node, tokens)
 		}
 	}
-	if tokens[0].Kind == "WORD" && !tokens[0].Quoted && tokens[0].S == KwExample {
+	if tokens[0].Kind == TokWord && !tokens[0].Quoted && tokens[0].S == KwExample {
 		return parseExample(node)
 	}
 	if isKw(tokens[0], KwSorekara) {
@@ -476,7 +476,7 @@ func parseStatement(node *LNode) Node {
 		if findTopLevel(nosep(rest), KwTowa) < 0 {
 			head := nosep(flatten(inner))
 			last := head[len(head)-1]
-			if last.Kind != "CALL" || last.Form != Suru {
+			if last.Kind != TokCall || last.Form != Suru {
 				raise(tokens[0].Line, "「ただし」の後には「…とは」の定義を書いてください")
 			}
 			name, params, _ := parseDefinitionHead(head, node.Line.Number)
@@ -503,14 +503,14 @@ func parseStatement(node *LNode) Node {
 		if sig := tryParseTypeSig(nosep(flatten(node))); sig != nil {
 			return sig
 		}
-		if len(tokens) == 3 && tokens[0].Kind == "WORD" && isKw(tokens[1], KwWa) && tokens[2].Kind == "WORD" {
+		if len(tokens) == 3 && tokens[0].Kind == TokWord && isKw(tokens[1], KwWa) && tokens[2].Kind == TokWord {
 			return parseTraitImpl(node, tokens)
 		}
 		return newExprParser(flatten(node)).parseAll()
 	}
 	head := tokens[:towa]
 	after := raw[indexOf(raw, tokens[towa])+1:]
-	if len(head) == 3 && head[0].Kind == "WORD" && isKw(head[1], KwToiu) && isKw(head[2], KwSeishitsu) {
+	if len(head) == 3 && head[0].Kind == TokWord && isKw(head[1], KwToiu) && isKw(head[2], KwSeishitsu) {
 		return parseTraitDecl(node, head[0], after)
 	}
 	name, params, isFunction := parseDefinitionHead(head, node.Line.Number)
@@ -518,20 +518,20 @@ func parseStatement(node *LNode) Node {
 		raise(head[0].Line, "「"+name+"」: 読み込んだファイルの中の名前は定義できません")
 	}
 	afterT := nosep(after)
-	if len(afterT) == 1 && afterT[0].Kind == "KW" && ikaWords[afterT[0].S] {
+	if len(afterT) == 1 && afterT[0].Kind == TokKw && ikaWords[afterT[0].S] {
 		// 「挨拶する とは 以下の手順です」+ 文 + 「以上」(文は closeIjou が深い行にまとめた)
 		d := parseDo(node.Children, node.Line.Number)
 		d.(*Do).IO = afterT[0].S == KwIkaIO
 		return &Define{name, params, d, isFunction, node.Line.Number, "", nil}
 	}
-	if len(afterT) == 1 && afterT[0].Kind == "WORD" && (afterT[0].S == Tejun || afterT[0].S == TejunIO) && !afterT[0].Quoted && len(node.Children) > 0 {
+	if len(afterT) == 1 && afterT[0].Kind == TokWord && (afterT[0].S == Tejun || afterT[0].S == TejunIO) && !afterT[0].Quoted && len(node.Children) > 0 {
 		// 「挨拶する とは 手順」+ 深い行(「入出力手順」なら動作だけ)
 		d := parseDo(node.Children, node.Line.Number)
 		d.(*Do).IO = afterT[0].S == TejunIO
 		return &Define{name, params, d, isFunction, node.Line.Number, "", nil}
 	}
-	if len(afterT) == 2 && afterT[0].Kind == "WORD" && afterT[0].S == KwExtern && !afterT[0].Quoted &&
-		afterT[1].Kind == "STR" && len(node.Children) == 0 {
+	if len(afterT) == 2 && afterT[0].Kind == TokWord && afterT[0].S == KwExtern && !afterT[0].Quoted &&
+		afterT[1].Kind == TokStr && len(node.Children) == 0 {
 		// 「x を 余弦にする とは 外部の「cos」」: C の関数を呼ぶ
 		sym := afterT[1].S
 		if !isCSymbol(sym) {
@@ -542,8 +542,8 @@ func parseStatement(node *LNode) Node {
 		}
 		return &Define{name, params, &Extern{Symbol: sym, Line: afterT[1].Line}, isFunction, node.Line.Number, "", nil}
 	}
-	if len(afterT) >= 5 && afterT[0].Kind == "WORD" && afterT[0].S == KwExtern && !afterT[0].Quoted &&
-		afterT[1].Kind == "STR" && afterT[2].Kind == "LP" && afterT[len(afterT)-1].Kind == "RP" && len(node.Children) == 0 {
+	if len(afterT) >= 5 && afterT[0].Kind == TokWord && afterT[0].S == KwExtern && !afterT[0].Quoted &&
+		afterT[1].Kind == TokStr && afterT[2].Kind == TokLp && afterT[len(afterT)-1].Kind == TokRp && len(node.Children) == 0 {
 		// 「… とは 外部の「pcre2_match_8」（c と s と n と o と 0 と md と 0）」: C に渡す引数を並べて書く
 		sym := afterT[1].S
 		if !isCSymbol(sym) {
@@ -554,8 +554,8 @@ func parseStatement(node *LNode) Node {
 		}
 		return &Define{name, params, &Extern{Symbol: sym, Line: afterT[1].Line, CArgs: parseExternArgs(afterT[2 : len(afterT)-1])}, isFunction, node.Line.Number, "", nil}
 	}
-	if len(afterT) == 4 && afterT[0].Kind == "WORD" && afterT[0].S == KwExtern && !afterT[0].Quoted &&
-		afterT[1].Kind == "LP" && afterT[2].Kind == "WORD" && afterT[3].Kind == "RP" && len(node.Children) == 0 {
+	if len(afterT) == 4 && afterT[0].Kind == TokWord && afterT[0].S == KwExtern && !afterT[0].Quoted &&
+		afterT[1].Kind == TokLp && afterT[2].Kind == TokWord && afterT[3].Kind == TokRp && len(node.Children) == 0 {
 		// 「x を f で 呼ぶ とは 外部の（f）」: 引数 f の番地にある C の関数を呼ぶ
 		return &Define{name, params, &Extern{Line: afterT[2].Line, Pointer: afterT[2].S}, isFunction, node.Line.Number, "", nil}
 	}
@@ -596,7 +596,7 @@ func parseTraitDecl(node *LNode, nameTok *Token, after []*Token) Node {
 		}
 		head := nosep(flatten(m))
 		last := head[len(head)-1]
-		if last.Kind != "CALL" || last.Form != Suru {
+		if last.Kind != TokCall || last.Form != Suru {
 			raise(m.Line.Number, "性質の中には「a と b を 比較する」のような関数の宣言か、関数の定義を書いてください")
 		}
 		fname, params, _ := parseDefinitionHead(head, m.Line.Number)
