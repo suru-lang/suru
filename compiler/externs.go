@@ -15,9 +15,9 @@ func topLevelIndexes(tokens []*Token, pred func(*Token) bool) []int {
 	var out []int
 	for i, t := range tokens {
 		switch {
-		case t.Kind == "LP":
+		case t.Kind == TokLp:
 			depth++
-		case t.Kind == "RP":
+		case t.Kind == TokRp:
 			depth--
 		case depth == 0 && pred(t):
 			out = append(out, i)
@@ -28,7 +28,7 @@ func topLevelIndexes(tokens []*Token, pred func(*Token) bool) []int {
 
 func topParticles(tokens []*Token) []*Token {
 	var out []*Token
-	for _, i := range topLevelIndexes(tokens, func(t *Token) bool { return t.Kind == "PART" }) {
+	for _, i := range topLevelIndexes(tokens, func(t *Token) bool { return t.Kind == TokPart }) {
 		out = append(out, tokens[i])
 	}
 	return out
@@ -39,9 +39,9 @@ func closeParenAfter(tokens []*Token, k int) int {
 	depth := 0
 	for i := k; i < len(tokens); i++ {
 		switch tokens[i].Kind {
-		case "LP":
+		case TokLp:
 			depth++
-		case "RP":
+		case TokRp:
 			depth--
 			if depth == 0 {
 				return i + 1
@@ -52,14 +52,14 @@ func closeParenAfter(tokens []*Token, k int) int {
 }
 
 func extName(head []*Token) *Token {
-	calls := topLevelIndexes(head, func(t *Token) bool { return t.Kind == "CALL" })
+	calls := topLevelIndexes(head, func(t *Token) bool { return t.Kind == TokCall })
 	if len(calls) == 0 {
 		return nil
 	}
 	return head[calls[len(calls)-1]]
 }
 
-func isPartS(t *Token, v string) bool { return t.Kind == "PART" && t.S == v }
+func isPartS(t *Token, v string) bool { return t.Kind == TokPart && t.S == v }
 
 func cat(parts ...[]*Token) []*Token {
 	var out []*Token
@@ -79,10 +79,10 @@ func ioResult(res []*Token, word string) []*Token {
 		raise(line, "値の型がありません(「番地 を 返します」のように書きます)")
 	}
 	last := res[len(res)-1]
-	if last.Kind == "WORD" && !last.Quoted && (last.S == "動作" || last.S == "入出力動作") {
+	if last.Kind == TokWord && !last.Quoted && (last.S == "動作" || last.S == "入出力動作") {
 		raise(last.Line, "「"+word+"です」の中では、値の型に「"+last.S+"」を書きません(「番地 を 返します」のように書きます)")
 	}
-	return cat(res, []*Token{tok("PART", "を", line), tok("KW", KwHensu, line), tok("WORD", "入出力動作", line)})
+	return cat(res, []*Token{tok(TokPart, "を", line), tok(TokKw, KwHensu, line), tok(TokWord, "入出力動作", line)})
 }
 
 // typedExtern は「頭 とは 外部の「f」 で 型」を、型の宣言の行と定義の行にする。word はまとまりの言葉(まとまりの外なら "")
@@ -113,7 +113,7 @@ func typedExtern(ln *Line, head []*Token, towa *Token, ext, typ []*Token, word s
 	for i := 0; same && i < len(want); i++ {
 		same = want[i] == got[i]
 	}
-	if !same || (len(args) > 0 && args[len(args)-1].Kind != "PART") {
+	if !same || (len(args) > 0 && args[len(args)-1].Kind != TokPart) {
 		order := "なし"
 		if len(want) > 0 {
 			order = joinStrings(want, "・")
@@ -126,7 +126,7 @@ func typedExtern(ln *Line, head []*Token, towa *Token, ext, typ []*Token, word s
 	if extIOWords[word] {
 		res = ioResult(res, word)
 	}
-	sig := cat(args, []*Token{name, tok("KW", KwWa, name.Line)}, res)
+	sig := cat(args, []*Token{name, tok(TokKw, KwWa, name.Line)}, res)
 	def := cat(head, []*Token{towa}, ext)
 	return []*Line{{Indent: 0, Tokens: sig, Number: ln.Number, Closed: ln.Closed}, {Indent: 0, Tokens: def, Number: ln.Number, Closed: ln.Closed}}
 }
@@ -147,9 +147,9 @@ func extSplit(after []*Token) (ext, typ []*Token, ok bool) {
 	k := 1
 	if isPointerExt(after) {
 		k = 3
-	} else if len(after) < 2 || after[0].Kind != "STR" {
+	} else if len(after) < 2 || after[0].Kind != TokStr {
 		return nil, nil, false
-	} else if after[k].Kind == "LP" {
+	} else if after[k].Kind == TokLp {
 		k = closeParenAfter(after, k)
 		if k < 0 {
 			return nil, nil, false
@@ -163,10 +163,10 @@ func extSplit(after []*Token) (ext, typ []*Token, ok bool) {
 
 // isPointerExt は「（f） …」(番地で呼ぶ外部の関数 #189)で始まるか
 func isPointerExt(after []*Token) bool {
-	return len(after) >= 4 && after[0].Kind == "LP" && after[1].Kind == "WORD" && after[2].Kind == "RP"
+	return len(after) >= 4 && after[0].Kind == TokLp && after[1].Kind == TokWord && after[2].Kind == TokRp
 }
 
-func isExternWord(t *Token) bool { return t.Kind == "WORD" && t.S == KwExtern && !t.Quoted }
+func isExternWord(t *Token) bool { return t.Kind == TokWord && t.S == KwExtern && !t.Quoted }
 
 // externOneLine は「n を 確保する とは 外部の「SDL_malloc」 で 数 を 受け取って 番地 を 返す 入出力動作です」(#173)
 func externOneLine(ln *Line) []*Line {
@@ -192,7 +192,7 @@ func externBlockLine(ln *Line, word string) []*Line {
 	if towa := findTopLevel(ts, KwTowa); towa >= 0 {
 		// 名前を付けた定義の形: 「r を 読取する とは 「f」（r と 0） で 番地 を 受け取って 番地 を 返します」
 		after := ts[towa+1:]
-		extTok := tok("WORD", KwExtern, ts[towa].Line)
+		extTok := tok(TokWord, KwExtern, ts[towa].Line)
 		if len(after) > 0 && isExternWord(after[0]) {
 			extTok, after = after[0], after[1:]
 		}
@@ -208,12 +208,12 @@ func externBlockLine(ln *Line, word string) []*Line {
 	}
 	before, after := ts[:wa[0]], ts[wa[0]+1:]
 	name := extName(before)
-	if name == nil || len(after) < 3 || after[0].Kind != "STR" || !isPartS(after[1], "で") {
-		if name != nil && len(after) >= 3 && after[0].Kind == "LP" && after[1].Kind == "WORD" && after[2].Kind == "RP" {
+	if name == nil || len(after) < 3 || after[0].Kind != TokStr || !isPartS(after[1], "で") {
+		if name != nil && len(after) >= 3 && after[0].Kind == TokLp && after[1].Kind == TokWord && after[2].Kind == TokRp {
 			raise(after[0].Line, "番地で呼ぶ「（"+after[1].S+"）」は、名前を付けた定義の形で書きます"+
 				"(「p を f で 呼出する とは （f） で 番地 を 番地 で 受け取って 無 を 返します」)")
 		}
-		if name != nil && len(after) >= 2 && after[0].Kind == "STR" && after[1].Kind == "LP" {
+		if name != nil && len(after) >= 2 && after[0].Kind == TokStr && after[1].Kind == TokLp {
 			raise(after[1].Line, "C に渡す引数を並べて書くときは、名前を付けた定義の形で書きます"+
 				"(「r を 読取する とは 「SDL_RenderReadPixels」（r と 0） で 番地 を 受け取って 番地 を 返します」)")
 		}
@@ -232,18 +232,18 @@ func externBlockLine(ln *Line, word string) []*Line {
 	}
 	var head []*Token
 	for k, p := range topParticles(before[:ni]) {
-		head = append(head, tok("WORD", fmt.Sprintf("引数%d", k+1), p.Line), p)
+		head = append(head, tok(TokWord, fmt.Sprintf("引数%d", k+1), p.Line), p)
 	}
 	head = append(head, name)
 	sig := cat(before, []*Token{ts[wa[0]]}, res)
-	def := cat(head, []*Token{tok("KW", KwTowa, name.Line), tok("WORD", KwExtern, after[0].Line), after[0]})
+	def := cat(head, []*Token{tok(TokKw, KwTowa, name.Line), tok(TokWord, KwExtern, after[0].Line), after[0]})
 	return []*Line{{Indent: 0, Tokens: sig, Number: ln.Number, Closed: ln.Closed}, {Indent: 0, Tokens: def, Number: ln.Number, Closed: ln.Closed}}
 }
 
 // opensExtBlock は「以下は外部の入出力動作です」「以下は外部の関数です」(「以下の外部の…」も)だけの行か
 func opensExtBlock(ln *Line) bool {
 	ts := nosep(ln.Tokens)
-	return len(ts) == 1 && ts[0].Kind == "KW" && extBlockWords[ts[0].S]
+	return len(ts) == 1 && ts[0].Kind == TokKw && extBlockWords[ts[0].S]
 }
 
 // KwExportMark は「以下は外部に出す関数です」の中の1行を直した文の頭の印(書けない字を含むので、書いたものとはぶつからない)
@@ -270,13 +270,13 @@ func exportBlock(lines []*Line, i int) ([]*Line, int) {
 			break
 		}
 		ts := nosep(b.Tokens)
-		if len(ts) > 0 && ts[len(ts)-1].Kind == "PERIOD" {
+		if len(ts) > 0 && ts[len(ts)-1].Kind == TokPeriod {
 			ts = ts[:len(ts)-1]
 		}
-		if len(ts) != 3 || !isKw(ts[1], KwWa) || ts[2].Kind != "STR" {
+		if len(ts) != 3 || !isKw(ts[1], KwWa) || ts[2].Kind != TokStr {
 			raise(b.Number, "「"+word+"です」の中には、"+exportLineHelp)
 		}
-		if ts[0].Kind != "CALL" {
+		if ts[0].Kind != TokCall {
 			raise(ts[0].Line, "「"+ts[0].S+"」は関数ではないので、外部に出せません(出せるのは「…する」の関数です)")
 		}
 		name, sym := ts[0].S, ts[2].S
@@ -288,7 +288,7 @@ func exportBlock(lines []*Line, i int) ([]*Line, int) {
 		}
 		names[name] = b.Number.Line
 		syms[sym] = b.Number.Line
-		out = append(out, &Line{Indent: 0, Tokens: []*Token{tok("KW", KwExportMark, ts[0].Line), ts[0], ts[2]}, Number: b.Number, Closed: b.Closed})
+		out = append(out, &Line{Indent: 0, Tokens: []*Token{tok(TokKw, KwExportMark, ts[0].Line), ts[0], ts[2]}, Number: b.Number, Closed: b.Closed})
 		i++
 	}
 	if i >= len(lines) || !isIjou(lines[i]) {

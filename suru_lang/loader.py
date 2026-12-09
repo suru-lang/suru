@@ -7,6 +7,7 @@ import re
 import os
 from typing import TYPE_CHECKING, Any
 
+from .lexer import T_CALL, T_DO, T_KW, T_LP, T_NUM, T_PART, T_PERIOD, T_RP, T_SEP, T_STR, T_WORD
 from .paths import (
     LIB_DIR, PRELUDE_CALLS, PRELUDE_NAME, PRELUDE_NONE, PRELUDE_PATH, PRELUDE_TRY, PRELUDE_TYPES, PRELUDE_WORDS,
     SOURCE_SUFFIX,
@@ -72,7 +73,7 @@ def qualify_type_names(nodes: list, ctx: ParseContext) -> None:
     def fix(tokens: list) -> list:
         out = []
         for t in tokens:
-            if t.kind == "WORD":
+            if t.kind == T_WORD:
                 v = t.value
                 canon = own.get(v)
                 if canon is None and v in owners and v not in local:
@@ -101,24 +102,24 @@ def _local_names(nodes: list) -> set:
 
     def visit(ns: list) -> None:
         for n in ns:
-            toks = [t for t in n.line.tokens if t.kind != "SEP"]
+            toks = [t for t in n.line.tokens if t.kind != T_SEP]
             if toks and is_kw(toks[0], KW_PROVISO):
                 toks = toks[1:]
             depth = 0
             for k, t in enumerate(toks):
-                if t.kind == "LP":
+                if t.kind == T_LP:
                     depth += 1
-                elif t.kind == "RP":
+                elif t.kind == T_RP:
                     depth -= 1
                 elif depth == 0 and is_kw(t, KW_TOWA):
                     head = toks[:k]
-                    if len(head) == 1 and head[0].kind == "WORD":
+                    if len(head) == 1 and head[0].kind == T_WORD:
                         names.add(head[0].value)
-                    elif head and head[-1].kind == "CALL":
+                    elif head and head[-1].kind == T_CALL:
                         d = 0
                         for j, h in enumerate(head):
-                            d += (h.kind == "LP") - (h.kind == "RP")
-                            if d == 0 and h.kind == "WORD" and j + 1 < len(head) and head[j + 1].kind == "PART":
+                            d += (h.kind == T_LP) - (h.kind == T_RP)
+                            if d == 0 and h.kind == T_WORD and j + 1 < len(head) and head[j + 1].kind == T_PART:
                                 names.add(h.value)
                     break
             visit(inner_nodes(n))
@@ -137,14 +138,14 @@ def prelude_line(nodes: list) -> int | None:
 def _prelude_word_line(nodes: list) -> int | None:
     for n in nodes:
         for k, t in enumerate(n.line.tokens):
-            if t.kind in ("WORD", "CALL") and not t.quoted and (
+            if t.kind in (T_WORD, T_CALL) and not t.quoted and (
                     t.value in PRELUDE_WORDS or t.value in PRELUDE_CALLS
                     or t.value.startswith(PRELUDE_NAME + MODULE_SEP)
                     # 「無」は「… は 無」なら外部の関数の型(C の void)
                     or t.value == PRELUDE_NONE and not (k > 0 and is_kw(n.line.tokens[k - 1], KW_WA))
                     # 「で」のない「試行する」は成否を返す
-                    or t.kind == "CALL" and t.value == PRELUDE_TRY
-                    and not any(u.kind == "PART" and u.value == "で" for u in n.line.tokens)):
+                    or t.kind == T_CALL and t.value == PRELUDE_TRY
+                    and not any(u.kind == T_PART and u.value == "で" for u in n.line.tokens)):
                 return n.line.number
         line = _prelude_word_line(inner_nodes(n))
         if line is not None:
@@ -191,7 +192,7 @@ def join_in_nodes(nodes: list, modules: set) -> None:
 def inner_nodes(n: Node) -> list:
     """行の深い行と、行の中の DO の字句の文(「もし … ならば 以下の手順です」+ 深い行 + 「以上」の後に
     「そうでなければ …」が続くとき、close_ijou が手順の文を DO の字句にして行に入れる(#190))"""
-    dos = [c for t in n.line.tokens if t.kind == "DO" for c in t.value]
+    dos = [c for t in n.line.tokens if t.kind == T_DO for c in t.value]
     return dos + n.children if dos else n.children
 
 
@@ -393,7 +394,7 @@ def _skip_quasi(nodes: list) -> list:
         if n.line.quasi is None:
             n.children = _skip_quasi(n.children)
             for t in n.line.tokens:
-                if t.kind == "DO":
+                if t.kind == T_DO:
                     t.value = _skip_quasi(t.value)
             out.append(n)
             continue
@@ -401,7 +402,7 @@ def _skip_quasi(nodes: list) -> list:
         if len(toks) == 1:
             continue
         line = n.line.number
-        n.line = Line(n.line.indent, toks[:-1] + [Token("STR", n.line.quasi, line)], line, n.line.closed)
+        n.line = Line(n.line.indent, toks[:-1] + [Token(T_STR, n.line.quasi, line)], line, n.line.closed)
         out.append(n)
     return out
 
@@ -421,7 +422,7 @@ def expand_quasi(nodes: list, modules: list, depth: int = 0, cache: dict | None 
         if q is None:
             n.children = expand_quasi(n.children, modules, depth, cache, False)
             for t in n.line.tokens:
-                if t.kind == "DO":
+                if t.kind == T_DO:
                     t.value = expand_quasi(t.value, modules, depth, cache, False)
             out.append(n)
             continue
@@ -445,7 +446,7 @@ def expand_quasi(nodes: list, modules: list, depth: int = 0, cache: dict | None 
         # 「x とは 以下の【SQL】です」: 展開したものを式として x の定義の本体にする
         head = toks[:-1]
         if len(made) == 1 and not made[0].children:
-            n.line = Line(n.line.indent, head + [Token("LP", "(", line)] + made[0].line.tokens + [Token("RP", ")", line)],
+            n.line = Line(n.line.indent, head + [Token(T_LP, "(", line)] + made[0].line.tokens + [Token(T_RP, ")", line)],
                           line, n.line.closed)
         elif made:
             n.line = Line(n.line.indent, head, line, n.line.closed)
@@ -496,13 +497,13 @@ def _reindent(nodes: list, base: int) -> list:
 def import_target(node: Node) -> tuple[str, bool] | None:
     """「「数学」 を 読み込む」なら読み込むファイルの名前(「数学」)と、「読み込んで 使う」か"""
     tokens = nosep(flatten(node))
-    if tokens and tokens[-1].kind == "PERIOD":
+    if tokens and tokens[-1].kind == T_PERIOD:
         tokens = tokens[:-1]
     if not any(is_kw(t, w) for t in tokens for w in (KW_IMPORT, KW_IMPORT_POLITE, KW_IMPORT_TE)):
         return None
-    tail = [t.value if t.kind == "KW" else None for t in tokens[2:]]
+    tail = [t.value if t.kind == T_KW else None for t in tokens[2:]]
     if (tail not in ([KW_IMPORT], [KW_IMPORT_POLITE], [KW_IMPORT_TE, KW_USE], [KW_IMPORT_TE, KW_USE_POLITE])
-            or tokens[0].kind != "STR" or not (tokens[1].kind == "PART" and tokens[1].value == WO)
+            or tokens[0].kind != T_STR or not (tokens[1].kind == T_PART and tokens[1].value == WO)
             or node.line.indent):
         raise SuruError(f"ファイルは一番外に「「数学」 を {KW_IMPORT}」か「「数学」 を {KW_IMPORT_TE} {KW_USE}」のように書いて読み込みます",
                         tokens[0].line)
@@ -512,14 +513,14 @@ def import_target(node: Node) -> tuple[str, bool] | None:
 def extern_lib_target(node: Node, ctx: ParseContext) -> ExternLib | None:
     """「外部の「m」 を 読み込む」なら ExternLib"""
     tokens = nosep(flatten(node))
-    if tokens and tokens[-1].kind == "PERIOD":
+    if tokens and tokens[-1].kind == T_PERIOD:
         tokens = tokens[:-1]
-    if not tokens or not (tokens[0].kind == "WORD" and tokens[0].value == KW_EXTERN and not tokens[0].quoted):
+    if not tokens or not (tokens[0].kind == T_WORD and tokens[0].value == KW_EXTERN and not tokens[0].quoted):
         return None
-    main_thread = len(tokens) == 5 and tokens[3].kind == "WORD" and tokens[3].value == KW_MAIN_THREAD and not tokens[3].quoted
+    main_thread = len(tokens) == 5 and tokens[3].kind == T_WORD and tokens[3].value == KW_MAIN_THREAD and not tokens[3].quoted
     if main_thread:
         tokens = tokens[:3] + tokens[4:]
-    if (len(tokens) != 4 or tokens[1].kind != "STR" or not (tokens[2].kind == "PART" and tokens[2].value == WO)
+    if (len(tokens) != 4 or tokens[1].kind != T_STR or not (tokens[2].kind == T_PART and tokens[2].value == WO)
             or not (is_kw(tokens[3], KW_IMPORT) or is_kw(tokens[3], KW_IMPORT_POLITE)) or node.line.indent):
         raise SuruError(f"外部のライブラリは一番外に「{KW_EXTERN}「m」 を {KW_IMPORT}」"
                         f"(主スレッドで呼ぶなら「{KW_EXTERN}「m」 を {KW_MAIN_THREAD} {KW_IMPORT}」)のように書いて読み込みます", tokens[0].line)
@@ -565,12 +566,12 @@ def parse_extern_args(inner: list, lp: Token) -> list:
     out: list = []
     for i, t in enumerate(inner):
         if i % 2 == 1:
-            if not (t.kind == "KW" and t.value == KW_TO) or i == len(inner) - 1:
+            if not (t.kind == T_KW and t.value == KW_TO) or i == len(inner) - 1:
                 raise bad(t)
             continue
-        if t.kind == "WORD" and not t.quoted and t.value != KW_EXTERN:
+        if t.kind == T_WORD and not t.quoted and t.value != KW_EXTERN:
             out.append(("名前", t.value, t.line))
-        elif t.kind == "NUM" and type(t.value) is int and _b_ffi.INT64_MIN <= t.value <= _b_ffi.INT64_MAX:
+        elif t.kind == T_NUM and type(t.value) is int and _b_ffi.INT64_MIN <= t.value <= _b_ffi.INT64_MAX:
             out.append(("定数", t.value, t.line))
         else:
             raise bad(t)

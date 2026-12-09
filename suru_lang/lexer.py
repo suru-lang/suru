@@ -90,7 +90,7 @@ def test_head(name: str) -> str:
 
 
 def is_test_head(tok: "Token | None") -> bool:
-    return (tok is not None and tok.kind == "KW" and isinstance(tok.value, str)
+    return (tok is not None and tok.kind == T_KW and isinstance(tok.value, str)
             and tok.value.startswith(TEST_HEAD_OPEN) and tok.value.endswith(TEST_HEAD_CLOSE))
 
 
@@ -145,6 +145,24 @@ HOLE = "\0前の結果"  # 「してから」の後ろの関数に渡す値(内�
 PROPERTIES = {"先頭", "残り", "最後", "長さ", "それぞれ"}
 
 
+# 字句の種類(Token.kind)。打ち間違いが黙って通らないように、文字列でなくこの名前で書く(#298)。
+# Go 版の compiler/lexer.go の Tok… と同じ値
+T_NUM = "NUM"
+T_STR = "STR"
+T_OP = "OP"
+T_LP = "LP"
+T_RP = "RP"
+T_WORD = "WORD"
+T_KW = "KW"
+T_PART = "PART"
+T_CALL = "CALL"
+T_PERIOD = "PERIOD"
+T_SEP = "SEP"
+T_DO = "DO"
+T_DERIVE = "DERIVE"
+T_QUASI = "QUASI"
+
+
 @dataclass
 class Token:
     kind: str  # NUM STR OP LP RP WORD KW PART CALL PERIOD SEP(「、」や行の切れ目。場合分けの区切り)
@@ -186,10 +204,10 @@ def hiragana_name_error(name: str, line: int) -> SuruError:
 def call_token(stem: str, form: str, line: int) -> Token:
     """呼び出しのトークン。述語(である/でない/であること)は「…である」という名前の関数にする"""
     if form in (DEARU, DENAI):
-        return Token("CALL", stem + DEARU, line, SURU, negated=form == DENAI)
+        return Token(T_CALL, stem + DEARU, line, SURU, negated=form == DENAI)
     if form == DEARUKOTO:
-        return Token("CALL", stem + DEARU, line, KOTO)
-    return Token("CALL", stem + SURU, line, POLITE_FORMS.get(form, form))
+        return Token(T_CALL, stem + DEARU, line, KOTO)
+    return Token(T_CALL, stem + SURU, line, POLITE_FORMS.get(form, form))
 
 
 def is_predicate(name: str) -> bool:
@@ -211,40 +229,40 @@ def _classify(word: str, line: int, quoted: bool = False) -> list[Token]:
     if quoted:
         # 『』で囲んだ部分は分けない。後ろに「する」などが続けば関数名
         call = _classify_call(word, line)
-        return [call] if call is not None else [Token("WORD", word, line, quoted=True)]
+        return [call] if call is not None else [Token(T_WORD, word, line, quoted=True)]
     norm = unicodedata.normalize("NFKC", word)
     if norm in OPERATORS or word in OPERATORS:
-        return [Token("OP", OPERATORS.get(norm, OPERATORS.get(word)), line)]
+        return [Token(T_OP, OPERATORS.get(norm, OPERATORS.get(word)), line)]
     for conv in (int, float):
         try:
-            return [Token("NUM", conv(norm), line)]
+            return [Token(T_NUM, conv(norm), line)]
         except ValueError:
             pass
     if word in PARTICLES:
-        return [Token("PART", word, line)]
+        return [Token(T_PART, word, line)]
     if word in KEYWORDS:
-        return [Token("KW", word, line)]
+        return [Token(T_KW, word, line)]
     if word.endswith(DESU) and len(word) > len(DESU):
         # 「点です」「5です」: 後ろの「です」を分ける
-        return _classify(word[: -len(DESU)], line) + [Token("KW", DESU, line)]
+        return _classify(word[: -len(DESU)], line) + [Token(T_KW, DESU, line)]
     if word in ("真", "偽"):
-        return [Token("NUM", word == "真", line)]
+        return [Token(T_NUM, word == "真", line)]
     if word == KW_EMPTY:
-        return [Token("NUM", (), line)]
+        return [Token(T_NUM, (), line)]
     # 「を加算する」「で除算する」「を返すこと」のように助詞が関数名にくっついていたら分ける。
     # ただし助詞の直後がひらがなのとき(「へんかんする」など)は分けない。
     for p in PARTICLES:
         rest = word[len(p):]
         if word.startswith(p) and rest and not is_hiragana(rest[0]):
             if rest in (KW_RETURN, KW_HENSU, KW_HENSU_POLITE):
-                return [Token("PART", p, line), Token("KW", rest, line)]
+                return [Token(T_PART, p, line), Token(T_KW, rest, line)]
             call = _classify_call(rest, line)
             if call is not None:
-                return [Token("PART", p, line), call]
+                return [Token(T_PART, p, line), call]
     call = _classify_call(word, line)
     if call is not None:
         return [call]
-    return [Token("WORD", word, line)]
+    return [Token(T_WORD, word, line)]
 
 
 def tokenize_line(text: str, line: int) -> list[Token]:
@@ -275,7 +293,7 @@ def tokenize_line(text: str, line: int) -> list[Token]:
             j = find_string_close(text, i)
             if j < 0:
                 raise SuruError("文字列の「に対応する」がありません", here)
-            tokens.append(Token("STR", text[i + 1 : j], here))
+            tokens.append(Token(T_STR, text[i + 1 : j], here))
             i = j
         elif c == NAME_OPEN:
             j = _find_name_close(text, i, here)
@@ -284,10 +302,10 @@ def tokenize_line(text: str, line: int) -> list[Token]:
             i = j
         elif c in OPEN_PARENS:
             flush()
-            tokens.append(Token("LP", "(", here))
+            tokens.append(Token(T_LP, "(", here))
         elif c in CLOSE_PARENS:
             flush()
-            tokens.append(Token("RP", ")", here))
+            tokens.append(Token(T_RP, ")", here))
         elif c in RESERVED_MARKS:
             raise SuruError(f"{RESERVED_MARKS[c]}は将来の書き方のために予約されています(文字列の中では使えます)", here)
         elif c in (QUASI_OPEN, QUASI_CLOSE):
@@ -308,15 +326,15 @@ def join_module_names(tokens: list[Token], modules: set) -> list[Token]:
         t = tokens[i]
         nxt = tokens[i + 1] if i + 1 < len(tokens) else None
         name = tokens[i + 2] if i + 2 < len(tokens) else None
-        if (t.kind == "WORD" and t.value.endswith(MODULE_MARK) and t.value[: -len(MODULE_MARK)] in modules
-                and nxt is not None and nxt.kind == "KW" and nxt.value == KW_NO):
-            if name is None or name.kind not in ("WORD", "CALL"):
+        if (t.kind == T_WORD and t.value.endswith(MODULE_MARK) and t.value[: -len(MODULE_MARK)] in modules
+                and nxt is not None and nxt.kind == T_KW and nxt.value == KW_NO):
+            if name is None or name.kind not in (T_WORD, T_CALL):
                 raise SuruError(f"「{t.value}の」の後には、読み込んだファイルの中の名前を書いてください", t.line)
             out.append(Token(name.kind, t.value + "の" + name.value, t.line, name.form, name.quoted, name.negated))
             i += 3
             continue
-        if (t.kind == "WORD" and t.value.endswith(MODULE_SEP) and t.value[: -len(MODULE_SEP)] in modules
-                and nxt is not None and nxt.kind in ("WORD", "CALL")):
+        if (t.kind == T_WORD and t.value.endswith(MODULE_SEP) and t.value[: -len(MODULE_SEP)] in modules
+                and nxt is not None and nxt.kind in (T_WORD, T_CALL)):
             # 空白の書き方の「数学内の 円周率」
             out.append(Token(nxt.kind, t.value + nxt.value, t.line, nxt.form, nxt.quoted, nxt.negated))
             i += 2
@@ -334,46 +352,46 @@ def join_ika(tokens: list[Token]) -> list[Token]:
     while i < len(tokens):
         t = tokens[i]
         # 「以下は「二倍」の試験です」「以下 は 「二倍」 の 試験 です」(#193)
-        if (t.kind == "WORD" and not t.quoted and t.value == "以下は" and i + 2 < len(tokens)
-                and tokens[i + 1].kind == "STR" and tokens[i + 2].kind == "WORD" and not tokens[i + 2].quoted
+        if (t.kind == T_WORD and not t.quoted and t.value == "以下は" and i + 2 < len(tokens)
+                and tokens[i + 1].kind == T_STR and tokens[i + 2].kind == T_WORD and not tokens[i + 2].quoted
                 and tokens[i + 2].value in ("の試験", "の試験です")):
-            out.append(Token("KW", test_head(tokens[i + 1].value), t.line))
+            out.append(Token(T_KW, test_head(tokens[i + 1].value), t.line))
             i += 3
             continue
-        if (t.kind == "WORD" and not t.quoted and t.value == "以下" and i + 4 < len(tokens) and is_kw(tokens[i + 1], KW_WA)
-                and tokens[i + 2].kind == "STR" and (is_kw(tokens[i + 3], KW_NO) or is_part(tokens[i + 3], KW_NO))
-                and tokens[i + 4].kind == "WORD" and not tokens[i + 4].quoted and tokens[i + 4].value == "試験"):
-            out.append(Token("KW", test_head(tokens[i + 2].value), t.line))
+        if (t.kind == T_WORD and not t.quoted and t.value == "以下" and i + 4 < len(tokens) and is_kw(tokens[i + 1], KW_WA)
+                and tokens[i + 2].kind == T_STR and (is_kw(tokens[i + 3], KW_NO) or is_part(tokens[i + 3], KW_NO))
+                and tokens[i + 4].kind == T_WORD and not tokens[i + 4].quoted and tokens[i + 4].value == "試験"):
+            out.append(Token(T_KW, test_head(tokens[i + 2].value), t.line))
             i += 5
             continue
-        if t.kind == "WORD" and not t.quoted and (t.value in IKA_WORDS or t.value in EXT_BLOCK_WORDS or t.value == KW_IKA_EXPORT):
-            out.append(Token("KW", t.value, t.line))
+        if t.kind == T_WORD and not t.quoted and (t.value in IKA_WORDS or t.value in EXT_BLOCK_WORDS or t.value == KW_IKA_EXPORT):
+            out.append(Token(T_KW, t.value, t.line))
             i += 1
             continue
         # 「以下 は 外部 に 出す 関数」「以下 は 外部に出す関数」(#208)
-        if (t.kind == "WORD" and not t.quoted and t.value == "以下" and i + 2 < len(tokens) and is_kw(tokens[i + 1], KW_WA)
+        if (t.kind == T_WORD and not t.quoted and t.value == "以下" and i + 2 < len(tokens) and is_kw(tokens[i + 1], KW_WA)
                 and _plain_word(tokens[i + 2], "外部に出す関数")):
-            out.append(Token("KW", KW_IKA_EXPORT, t.line))
+            out.append(Token(T_KW, KW_IKA_EXPORT, t.line))
             i += 3
             continue
-        if (t.kind == "WORD" and not t.quoted and t.value == "以下" and i + 5 < len(tokens) and is_kw(tokens[i + 1], KW_WA)
-                and _plain_word(tokens[i + 2], "外部") and tokens[i + 3].kind == "PART" and tokens[i + 3].value == "に"
+        if (t.kind == T_WORD and not t.quoted and t.value == "以下" and i + 5 < len(tokens) and is_kw(tokens[i + 1], KW_WA)
+                and _plain_word(tokens[i + 2], "外部") and tokens[i + 3].kind == T_PART and tokens[i + 3].value == "に"
                 and _plain_word(tokens[i + 4], "出す") and _plain_word(tokens[i + 5], "関数")):
-            out.append(Token("KW", KW_IKA_EXPORT, t.line))
+            out.append(Token(T_KW, KW_IKA_EXPORT, t.line))
             i += 6
             continue
-        if (t.kind == "WORD" and not t.quoted and t.value == "以下" and i + 4 < len(tokens)
+        if (t.kind == T_WORD and not t.quoted and t.value == "以下" and i + 4 < len(tokens)
                 and (is_kw(tokens[i + 1], KW_NO) or is_kw(tokens[i + 1], KW_WA))
-                and tokens[i + 2].kind == "WORD" and not tokens[i + 2].quoted and tokens[i + 2].value == "外部"
-                and is_kw(tokens[i + 3], KW_NO) and tokens[i + 4].kind == "WORD" and not tokens[i + 4].quoted
+                and tokens[i + 2].kind == T_WORD and not tokens[i + 2].quoted and tokens[i + 2].value == "外部"
+                and is_kw(tokens[i + 3], KW_NO) and tokens[i + 4].kind == T_WORD and not tokens[i + 4].quoted
                 and f"以下{tokens[i + 1].value}外部の{tokens[i + 4].value}" in EXT_BLOCK_WORDS):
-            out.append(Token("KW", f"以下{tokens[i + 1].value}外部の{tokens[i + 4].value}", t.line))
+            out.append(Token(T_KW, f"以下{tokens[i + 1].value}外部の{tokens[i + 4].value}", t.line))
             i += 5
             continue
-        if (t.kind == "WORD" and not t.quoted and t.value == "以下" and i + 2 < len(tokens) and is_kw(tokens[i + 1], KW_NO)
-                and tokens[i + 2].kind == "WORD" and not tokens[i + 2].quoted
+        if (t.kind == T_WORD and not t.quoted and t.value == "以下" and i + 2 < len(tokens) and is_kw(tokens[i + 1], KW_NO)
+                and tokens[i + 2].kind == T_WORD and not tokens[i + 2].quoted
                 and "以下の" + tokens[i + 2].value in IKA_WORDS):
-            out.append(Token("KW", "以下の" + tokens[i + 2].value, t.line))
+            out.append(Token(T_KW, "以下の" + tokens[i + 2].value, t.line))
             i += 3
             continue
         out.append(t)
@@ -382,16 +400,16 @@ def join_ika(tokens: list[Token]) -> list[Token]:
 
 
 def _plain_word(t: Token, s: str) -> bool:
-    return t.kind == "WORD" and not t.quoted and t.value == s
+    return t.kind == T_WORD and not t.quoted and t.value == s
 
 
 def drop_desu(tokens: list[Token]) -> list[Token]:
     """文末の飾りの「です」を取り除く。「。」「、」「）」「そうでなければ」の前か、行の終わりにだけ書ける"""
     out = []
     for i, t in enumerate(tokens):
-        if t.kind == "KW" and t.value == DESU:
+        if t.kind == T_KW and t.value == DESU:
             nxt = tokens[i + 1] if i + 1 < len(tokens) else None
-            if nxt is None or nxt.kind in ("PERIOD", "SEP", "RP") or is_kw(nxt, KW_ELSE):
+            if nxt is None or nxt.kind in (T_PERIOD, T_SEP, T_RP) or is_kw(nxt, KW_ELSE):
                 continue
             raise SuruError("「です」は文の終わり(「。」の前)にだけ書けます", t.line)
         out.append(t)
@@ -483,7 +501,7 @@ def _split_operators(text: str, line: int) -> list[Token]:
         for size in (2, 1):
             op = norm[i : i + size]
             if len(op) == size and op in OPERATORS:
-                out.append(Token("OP", OPERATORS[op], line))
+                out.append(Token(T_OP, OPERATORS[op], line))
                 i += size
                 break
         else:
@@ -529,11 +547,11 @@ def _split_hiragana(text: str, line: int, after_name: bool, after_value: bool) -
 
 def _hiragana_word_token(w: str, line: int) -> Token:
     if w in PARTICLES:
-        return Token("PART", w, line)
+        return Token(T_PART, w, line)
     if w in KEYWORDS:
-        return Token("KW", w, line)
+        return Token(T_KW, w, line)
     if w == "それぞれ":
-        return Token("WORD", w, line)
+        return Token(T_WORD, w, line)
     raise SuruError(f"「{w}」の前に関数名(漢字かカタカナ)が必要です", line)
 
 
@@ -585,19 +603,19 @@ def segment_run(pieces: list[tuple[str, bool, int]], line: int) -> list[Token]:
         here = Pos(line, cols[idx])
         if cls in ("NAME", "QNAME"):
             if cls == "NAME" and text in ("真", "偽"):
-                tokens.append(Token("NUM", text == "真", here))
+                tokens.append(Token(T_NUM, text == "真", here))
             elif cls == "NAME" and text == KW_EMPTY:
-                tokens.append(Token("NUM", (), here))
+                tokens.append(Token(T_NUM, (), here))
             elif cls == "NAME" and text in KANJI_KEYWORDS:
-                tokens.append(Token("KW", text, here))
+                tokens.append(Token(T_KW, text, here))
             else:
-                tokens.append(Token("WORD", text, here, quoted=cls == "QNAME"))
+                tokens.append(Token(T_WORD, text, here, quoted=cls == "QNAME"))
         elif cls == "MIXED":
-            kind = "KW" if text in KEYWORDS else "WORD"
+            kind = T_KW if text in KEYWORDS else T_WORD
             tokens.append(Token(kind, text, here))
         elif cls == "DIGIT":
             norm = unicodedata.normalize("NFKC", text)
-            tokens.append(Token("NUM", float(norm) if "." in norm else int(norm), here))
+            tokens.append(Token(T_NUM, float(norm) if "." in norm else int(norm), here))
         elif cls == "OP":
             tokens.extend(_split_operators(text, here))
         else:  # HIRA
@@ -649,7 +667,7 @@ def tokenize_punct_line(text: str, line: int) -> list[Token]:
             flush()
         elif c == COMMA:
             flush()
-            tokens.append(Token("SEP", COMMA, here))
+            tokens.append(Token(T_SEP, COMMA, here))
         elif c in COMMENT_STARTS and not buf and not run:
             break
         elif c == "「":
@@ -657,7 +675,7 @@ def tokenize_punct_line(text: str, line: int) -> list[Token]:
             j = find_string_close(text, i)
             if j < 0:
                 raise SuruError("文字列の「に対応する」がありません", here)
-            tokens.append(Token("STR", text[i + 1 : j], here))
+            tokens.append(Token(T_STR, text[i + 1 : j], here))
             i = j
         elif c == NAME_OPEN:
             j = _find_name_close(text, i, here)
@@ -668,13 +686,13 @@ def tokenize_punct_line(text: str, line: int) -> list[Token]:
             i = j
         elif c in OPEN_PARENS:
             flush()
-            tokens.append(Token("LP", "(", here))
+            tokens.append(Token(T_LP, "(", here))
         elif c in CLOSE_PARENS:
             flush()
-            tokens.append(Token("RP", ")", here))
+            tokens.append(Token(T_RP, ")", here))
         elif c == PERIOD:
             flush()
-            tokens.append(Token("PERIOD", PERIOD, here))
+            tokens.append(Token(T_PERIOD, PERIOD, here))
         elif c in RESERVED_MARKS:
             raise SuruError(f"{RESERVED_MARKS[c]}は将来の書き方のために予約されています(文字列の中では使えます)", here)
         elif c in (QUASI_OPEN, QUASI_CLOSE):
@@ -797,11 +815,11 @@ def _depth_zero_periods(tokens: list[Token]) -> list[int]:
     depth = 0
     out = []
     for i, t in enumerate(tokens):
-        if t.kind == "LP":
+        if t.kind == T_LP:
             depth += 1
-        elif t.kind == "RP":
+        elif t.kind == T_RP:
             depth -= 1
-        elif t.kind == "PERIOD" and depth <= 0:
+        elif t.kind == T_PERIOD and depth <= 0:
             out.append(i)
     return out
 
@@ -819,15 +837,15 @@ def split_sentences(tokens: list[Token]) -> list[list[Token]]:
 def strip_seps(tokens: list[Token]) -> list[Token]:
     """前後の区切り(「、」)を取り除く"""
     i, j = 0, len(tokens)
-    while i < j and tokens[i].kind == "SEP":
+    while i < j and tokens[i].kind == T_SEP:
         i += 1
-    while j > i and tokens[j - 1].kind == "SEP":
+    while j > i and tokens[j - 1].kind == T_SEP:
         j -= 1
     return tokens[i:j]
 
 
 def nosep(tokens: list[Token]) -> list[Token]:
-    return [t for t in tokens if t.kind != "SEP"]
+    return [t for t in tokens if t.kind != T_SEP]
 
 
 def _opens_punct(raws: list[str], k: int) -> bool:
@@ -863,7 +881,7 @@ def split_lines(source: str, at: int | None = None) -> list[Line]:
         derive = _DERIVE.match(raw.strip())
         if derive is not None:
             names = re.findall(r"【([^【】]+)】", derive.group(2))
-            lines.append(Line(indent, [Token("DERIVE", derive.group(1), number)], Pos(number), derive=names))
+            lines.append(Line(indent, [Token(T_DERIVE, derive.group(1), number)], Pos(number), derive=names))
             k += 1
             continue
         head = _quasi_header(raw)
@@ -872,8 +890,8 @@ def split_lines(source: str, at: int | None = None) -> list[Line]:
             body, k = _quasi_block(raws, k, indent, name)
             toks = tokenize_line(before, number) if before is not None else []
             if before is not None:
-                toks.append(Token("KW", KW_TOWA, number))  # 「x とは」の「とは」(before は「とは」の前)
-            toks.append(Token("QUASI", name, number))
+                toks.append(Token(T_KW, KW_TOWA, number))  # 「x とは」の「とは」(before は「とは」の前)
+            toks.append(Token(T_QUASI, name, number))
             lines.append(Line(indent, toks, Pos(number), quasi=body, quasi_end=k + 1))
             k += 1
             continue
@@ -908,8 +926,8 @@ def split_lines(source: str, at: int | None = None) -> list[Line]:
 
 
 def is_kw(tok: Token | None, value: str) -> bool:
-    return tok is not None and tok.kind == "KW" and tok.value == value
+    return tok is not None and tok.kind == T_KW and tok.value == value
 
 
 def is_part(tok: Token | None, value: str | None = None) -> bool:
-    return tok is not None and tok.kind == "PART" and (value is None or tok.value == value)
+    return tok is not None and tok.kind == T_PART and (value is None or tok.value == value)

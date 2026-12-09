@@ -15,7 +15,7 @@ import (
 
 func importTarget(node *LNode) (string, bool, bool) {
 	tokens := nosep(flatten(node))
-	if len(tokens) > 0 && tokens[len(tokens)-1].Kind == "PERIOD" {
+	if len(tokens) > 0 && tokens[len(tokens)-1].Kind == TokPeriod {
 		tokens = tokens[:len(tokens)-1]
 	}
 	found := false
@@ -30,7 +30,7 @@ func importTarget(node *LNode) (string, bool, bool) {
 	var tail []string
 	if len(tokens) > 2 {
 		for _, t := range tokens[2:] {
-			if t.Kind == "KW" {
+			if t.Kind == TokKw {
 				tail = append(tail, t.S)
 			} else {
 				tail = append(tail, "\x00none")
@@ -39,7 +39,7 @@ func importTarget(node *LNode) (string, bool, bool) {
 	}
 	okTail := eqStrings(tail, []string{KwImport}) || eqStrings(tail, []string{KwImportPolit}) ||
 		eqStrings(tail, []string{KwImportTe, KwUse}) || eqStrings(tail, []string{KwImportTe, KwUsePolite})
-	if !okTail || tokens[0].Kind != "STR" || !(tokens[1].Kind == "PART" && tokens[1].S == WO) || node.Line.Indent != 0 {
+	if !okTail || tokens[0].Kind != TokStr || !(tokens[1].Kind == TokPart && tokens[1].S == WO) || node.Line.Indent != 0 {
 		raise(tokens[0].Line, "ファイルは一番外に「「数学」 を "+KwImport+"」か「「数学」 を "+KwImportTe+" "+KwUse+"」のように書いて読み込みます")
 	}
 	return tokens[0].S, len(tail) == 2, true
@@ -352,11 +352,11 @@ const (
 
 // tryParseVisibility は「a と b は 非公開とする」「a は 公開とする」なら Visibility
 func tryParseVisibility(tokens []*Token) *Visibility {
-	if len(tokens) > 0 && tokens[len(tokens)-1].Kind == "PERIOD" {
+	if len(tokens) > 0 && tokens[len(tokens)-1].Kind == TokPeriod {
 		tokens = tokens[:len(tokens)-1]
 	}
 	n := len(tokens)
-	if n < 3 || tokens[n-1].Kind != "CALL" || (tokens[n-1].S != VisPublic && tokens[n-1].S != VisPrivate) || !isKw(tokens[n-2], KwWa) {
+	if n < 3 || tokens[n-1].Kind != TokCall || (tokens[n-1].S != VisPublic && tokens[n-1].S != VisPrivate) || !isKw(tokens[n-2], KwWa) {
 		return nil
 	}
 	word := tokens[n-1].S
@@ -366,7 +366,7 @@ func tryParseVisibility(tokens []*Token) *Visibility {
 			if !isKw(t, KwTo) {
 				raise(t.Line, "「"+word+"」の前には、名前を「と」で並べてください(「確保する と 解放する は "+word+"」)")
 			}
-		} else if t.Kind == "WORD" || t.Kind == "CALL" {
+		} else if t.Kind == TokWord || t.Kind == TokCall {
 			names = append(names, t.S)
 		} else {
 			raise(t.Line, "「"+word+"」の前には、このファイルで定義した名前を書いてください")

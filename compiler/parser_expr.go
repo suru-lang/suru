@@ -198,7 +198,7 @@ type ExprParser struct {
 // sepIndent は i から続く区切りのうち、行の切れ目の区切りの字下げ(なければ -1)
 func (p *ExprParser) sepIndent(i int) int {
 	d := -1
-	for i < len(p.tokens) && p.tokens[i].Kind == "SEP" {
+	for i < len(p.tokens) && p.tokens[i].Kind == TokSep {
 		if p.tokens[i].SepIndent > 0 {
 			d = p.tokens[i].SepIndent - 1
 		}
@@ -224,7 +224,7 @@ func (p *ExprParser) outerCaseHere(mine int) bool {
 func newExprParser(tokens []*Token) *ExprParser { return &ExprParser{tokens: tokens} }
 
 func (p *ExprParser) skip(i int) int {
-	for i < len(p.tokens) && p.tokens[i].Kind == "SEP" {
+	for i < len(p.tokens) && p.tokens[i].Kind == TokSep {
 		i++
 	}
 	return i
@@ -257,7 +257,7 @@ func (p *ExprParser) next() *Token {
 }
 
 func (p *ExprParser) sepHere() bool {
-	return p.pos < len(p.tokens) && p.tokens[p.pos].Kind == "SEP"
+	return p.pos < len(p.tokens) && p.tokens[p.pos].Kind == TokSep
 }
 
 func (p *ExprParser) sepStop() bool { return p.stopSep && p.sepHere() }
@@ -285,7 +285,7 @@ const (
 func (p *ExprParser) parseAll() Node {
 	e := p.expr()
 	if t := p.peek0(); t != nil {
-		if t.Kind == "RP" {
+		if t.Kind == TokRp {
 			raise(t.Line, "対応する「(」のない「)」があります")
 		}
 		if isKw(t, KwIjou) {
@@ -354,21 +354,21 @@ func (p *ExprParser) callAhead(k int, stops ...string) bool {
 	for i < len(p.tokens) {
 		t := p.tokens[i]
 		switch {
-		case t.Kind == "LP":
+		case t.Kind == TokLp:
 			depth++
-		case t.Kind == "RP":
+		case t.Kind == TokRp:
 			depth--
 			if depth < 0 {
 				return false
 			}
 		case depth == 0:
-			if t.Kind == "PERIOD" || (t.Kind == "KW" && stopSet[t.S]) {
+			if t.Kind == TokPeriod || (t.Kind == TokKw && stopSet[t.S]) {
 				return false
 			}
-			if t.Kind == "SEP" && p.stopSep {
+			if t.Kind == TokSep && p.stopSep {
 				return false
 			}
-			if t.Kind == "CALL" {
+			if t.Kind == TokCall {
 				return true
 			}
 		}
@@ -382,14 +382,14 @@ func (p *ExprParser) pipeline(piped Node, hasPiped bool) Node {
 		var args Args
 		for {
 			t := p.peek0()
-			if t == nil || t.Kind == "RP" || t.Kind == "PERIOD" || (t.Kind == "KW" && continuationKeywords[t.S]) {
+			if t == nil || t.Kind == TokRp || t.Kind == TokPeriod || (t.Kind == TokKw && continuationKeywords[t.S]) {
 				break
 			}
 			var value Node
-			if t.Kind == "CALL" && t.Form == Shita {
+			if t.Kind == TokCall && t.Form == Shita {
 				p.next()
 				res := p.peek0()
-				if res == nil || res.Kind != "WORD" || (res.S != Result && res.S != Content) {
+				if res == nil || res.Kind != TokWord || (res.S != Result && res.S != Content) {
 					raise(t.Line, "「"+strings.TrimSuffix(t.S, Suru)+"した」の後には「結果」か「中身」を書いてください")
 				}
 				p.next()
@@ -398,9 +398,9 @@ func (p *ExprParser) pipeline(piped Node, hasPiped bool) Node {
 				}
 				value = &Run{&Call{t.S, args, t.Line}, t.Line, res.S == Content, ""}
 				args, piped, hasPiped = nil, nil, false
-			} else if t.Kind == "CALL" && t.Form != Koto {
+			} else if t.Kind == TokCall && t.Form != Koto {
 				break
-			} else if t.Kind == "CALL" {
+			} else if t.Kind == TokCall {
 				p.next()
 				if !isPart(p.peek0(), "") {
 					if hasPiped {
@@ -425,7 +425,7 @@ func (p *ExprParser) pipeline(piped Node, hasPiped bool) Node {
 			}
 			part := p.peek0()
 			if isKw(part, KwGa) && p.predicateAhead(1) {
-				part = tok("PART", GA, part.Line)
+				part = tok(TokPart, GA, part.Line)
 			}
 			if isPart(part, "") {
 				if part.S == WO && isKw(p.peek(1), KwReturn) {
@@ -454,7 +454,7 @@ func (p *ExprParser) pipeline(piped Node, hasPiped bool) Node {
 			return value
 		}
 		t := p.peek0()
-		if t == nil || t.Kind != "CALL" {
+		if t == nil || t.Kind != TokCall {
 			line := p.lastLine()
 			if t != nil {
 				line = t.Line
@@ -552,7 +552,7 @@ func (p *ExprParser) matchRest(line Pos) Node {
 			}
 			break
 		}
-		if t == nil || t.Kind == "RP" || t.Kind == "PERIOD" || !p.sepHere() {
+		if t == nil || t.Kind == TokRp || t.Kind == TokPeriod || !p.sepHere() {
 			break
 		}
 		if here < 0 {
@@ -584,14 +584,14 @@ func (p *ExprParser) caseBody() Node {
 
 func (p *ExprParser) comparesAt(k int) bool {
 	t := p.peek(k)
-	return isKw(t, KwGa) || (t != nil && t.Kind == "OP" && compareOps[t.S])
+	return isKw(t, KwGa) || (t != nil && t.Kind == TokOp && compareOps[t.S])
 }
 
 var compareOps = setOf("==", "!=", "<", ">", "<=", ">=")
 
 func (p *ExprParser) atNamed() bool {
 	t0, t1 := p.peek0(), p.peek(1)
-	return t0 != nil && t0.Kind == "WORD" && isKw(t1, KwWa)
+	return t0 != nil && t0.Kind == TokWord && isKw(t1, KwWa)
 }
 
 func (p *ExprParser) pattern() Node {
@@ -666,7 +666,7 @@ func (p *ExprParser) tryCtorPattern() Node {
 
 func (p *ExprParser) patternItem() Node {
 	t := p.next()
-	if t.Kind == "WORD" {
+	if t.Kind == TokWord {
 		if isNullary(t.S) {
 			return &PCtor{t.S, nil, t.Line}
 		}
@@ -675,22 +675,22 @@ func (p *ExprParser) patternItem() Node {
 		}
 		return &PBind{t.S}
 	}
-	if t.Kind == "NUM" {
+	if t.Kind == TokNum {
 		return &PValue{&Num{Value: t.N}}
 	}
-	if t.Kind == "STR" {
+	if t.Kind == TokStr {
 		return &PValue{&Str{Value: t.S}}
 	}
-	if t.Kind == "OP" && t.S == "-" && p.peek0() != nil && p.peek0().Kind == "NUM" {
+	if t.Kind == TokOp && t.S == "-" && p.peek0() != nil && p.peek0().Kind == TokNum {
 		return &PValue{&Num{Value: p.next().N.Neg()}}
 	}
-	if t.Kind == "LP" {
+	if t.Kind == TokLp {
 		save := p.stopSep
 		p.stopSep = false
 		inner := p.pattern()
 		p.stopSep = save
 		cl := p.next()
-		if cl.Kind != "RP" {
+		if cl.Kind != TokRp {
 			raise(cl.Line, "「)」が必要です")
 		}
 		return inner
@@ -728,7 +728,7 @@ func (p *ExprParser) namedPattern() Node {
 
 func (p *ExprParser) namedContinues() bool {
 	t2 := p.peek(2)
-	return isPart(p.peek0(), "で") && p.peek(1) != nil && p.peek(1).Kind == "WORD" && isKw(t2, KwWa)
+	return isPart(p.peek0(), "で") && p.peek(1) != nil && p.peek(1).Kind == TokWord && isKw(t2, KwWa)
 }
 
 func (p *ExprParser) namedConstruct() Node {
@@ -856,22 +856,22 @@ func (p *ExprParser) predicateAhead(k int) bool {
 	for i < len(p.tokens) {
 		t := p.tokens[i]
 		switch {
-		case t.Kind == "LP":
+		case t.Kind == TokLp:
 			depth++
-		case t.Kind == "RP":
+		case t.Kind == TokRp:
 			depth--
 			if depth < 0 {
 				return false
 			}
 		case depth == 0:
-			if t.Kind == "PERIOD" || (t.Kind == "KW" && predStops[t.S]) {
+			if t.Kind == TokPeriod || (t.Kind == TokKw && predStops[t.S]) {
 				return false
 			}
-			if t.Kind == "SEP" && p.stopSep {
+			if t.Kind == TokSep && p.stopSep {
 				return false
 			}
-			if t.Kind == "CALL" {
-				if t.Form == Koto && i+1 < len(p.tokens) && p.tokens[i+1].Kind == "PART" {
+			if t.Kind == TokCall {
+				if t.Form == Koto && i+1 < len(p.tokens) && p.tokens[i+1].Kind == TokPart {
 					i++
 					continue
 				}
@@ -902,7 +902,7 @@ func (p *ExprParser) comparison() Node {
 		}
 		return &BinOp{"==", left, right, t.Line}
 	}
-	if t != nil && t.Kind == "OP" && compareOps[t.S] {
+	if t != nil && t.Kind == TokOp && compareOps[t.S] {
 		p.next()
 		right := p.additive()
 		return &BinOp{t.S, left, right, t.Line}
@@ -914,7 +914,7 @@ func (p *ExprParser) additive() Node {
 	left := p.term()
 	for {
 		t := p.peek0()
-		if t == nil || t.Kind != "OP" || (t.S != "+" && t.S != "-") || p.sepStop() {
+		if t == nil || t.Kind != TokOp || (t.S != "+" && t.S != "-") || p.sepStop() {
 			return left
 		}
 		p.next()
@@ -926,7 +926,7 @@ func (p *ExprParser) term() Node {
 	left := p.unary()
 	for {
 		t := p.peek0()
-		if t == nil || t.Kind != "OP" || (t.S != "*" && t.S != "/" && t.S != "%") || p.sepStop() {
+		if t == nil || t.Kind != TokOp || (t.S != "*" && t.S != "/" && t.S != "%") || p.sepStop() {
 			return left
 		}
 		p.next()
@@ -936,7 +936,7 @@ func (p *ExprParser) term() Node {
 
 func (p *ExprParser) unary() Node {
 	t := p.peek0()
-	if t != nil && t.Kind == "OP" && t.S == "-" {
+	if t != nil && t.Kind == TokOp && t.S == "-" {
 		p.next()
 		return &Neg{p.unary()}
 	}
@@ -946,7 +946,7 @@ func (p *ExprParser) unary() Node {
 func (p *ExprParser) power() Node {
 	base := p.postfix()
 	t := p.peek0()
-	if t != nil && t.Kind == "OP" && t.S == "^" && !p.sepStop() {
+	if t != nil && t.Kind == TokOp && t.S == "^" && !p.sepStop() {
 		p.next()
 		return &BinOp{"^", base, p.unary(), t.Line}
 	}
@@ -966,12 +966,12 @@ func (p *ExprParser) postfix() Node {
 	node := p.atom()
 	for isKw(p.peek0(), KwNo) && !p.sepStop() {
 		nxt := p.peek(1)
-		if isCtor(nxt) || (p.inNamed && nxt != nil && nxt.Kind == "LP") {
+		if isCtor(nxt) || (p.inNamed && nxt != nil && nxt.Kind == TokLp) {
 			break
 		}
 		no := p.next()
 		name := p.next()
-		if name.Kind != "WORD" {
+		if name.Kind != TokWord {
 			raise(no.Line, "「の」の後には "+sortedProps()+" かフィールドの名前を書いてください")
 		}
 		switch {
@@ -991,15 +991,15 @@ func (p *ExprParser) parenBlock(open *Token) Node {
 	found := false
 	for i < len(p.tokens) {
 		t := p.tokens[i]
-		if t.Kind == "LP" {
+		if t.Kind == TokLp {
 			depth++
-		} else if t.Kind == "RP" {
+		} else if t.Kind == TokRp {
 			if depth == 0 {
 				found = true
 				break
 			}
 			depth--
-		} else if depth == 0 && (t.Kind == "PERIOD" || isKw(t, KwTowa)) {
+		} else if depth == 0 && (t.Kind == TokPeriod || isKw(t, KwTowa)) {
 			isBlock = true
 		}
 		i++
@@ -1010,7 +1010,7 @@ func (p *ExprParser) parenBlock(open *Token) Node {
 	if !isBlock {
 		return nil
 	}
-	inner := append(append([]*Token{}, p.tokens[p.pos:i]...), tok("PERIOD", Period, open.Line))
+	inner := append(append([]*Token{}, p.tokens[p.pos:i]...), tok(TokPeriod, Period, open.Line))
 	p.pos = i + 1
 	sentences := splitSentences(inner)
 	if len(sentences) == 0 {
@@ -1028,9 +1028,9 @@ func (p *ExprParser) parenDo(open *Token) Node {
 	found := false
 	for i < len(p.tokens) {
 		t := p.tokens[i]
-		if t.Kind == "LP" {
+		if t.Kind == TokLp {
 			depth++
-		} else if t.Kind == "RP" {
+		} else if t.Kind == TokRp {
 			if depth == 0 {
 				found = true
 				break
@@ -1042,7 +1042,7 @@ func (p *ExprParser) parenDo(open *Token) Node {
 	if !found {
 		raise(open.Line, "「(」に対応する「)」がありません")
 	}
-	inner := append(append([]*Token{}, p.tokens[p.pos:i]...), tok("PERIOD", Period, open.Line))
+	inner := append(append([]*Token{}, p.tokens[p.pos:i]...), tok(TokPeriod, Period, open.Line))
 	p.pos = i + 1
 	var nodes []*LNode
 	for _, x := range splitSentences(inner) {
@@ -1060,28 +1060,28 @@ func (p *ExprParser) parenDo(open *Token) Node {
 func (p *ExprParser) atom() Node {
 	t := p.next()
 	switch t.Kind {
-	case "NUM":
+	case TokNum:
 		return &Num{t.N, t.Line}
-	case "STR":
+	case TokStr:
 		return &Str{t.S, t.Line}
-	case "DO":
+	case TokDo:
 		// 「以下の手順です」+ 文 + 「以上」
 		d := parseDo(t.Do, t.Line)
 		d.(*Do).IO = t.Form == KwIkaIO
 		return d
-	case "WORD":
+	case TokWord:
 		var nxt *Token
 		if p.pos < len(p.tokens) {
 			nxt = p.tokens[p.pos]
 		}
-		if (t.S == Tejun || t.S == TejunIO) && !t.Quoted && nxt != nil && nxt.Kind == "LP" {
+		if (t.S == Tejun || t.S == TejunIO) && !t.Quoted && nxt != nil && nxt.Kind == TokLp {
 			p.next()
 			d := p.parenDo(nxt)
 			d.(*Do).IO = t.S == TejunIO
 			return d
 		}
 		return &Var{t.S, t.Line, t.Quoted}
-	case "LP":
+	case TokLp:
 		if b := p.parenBlock(t); b != nil {
 			return b
 		}
@@ -1090,11 +1090,11 @@ func (p *ExprParser) atom() Node {
 		inner := p.expr()
 		p.stopSep = save
 		cl := p.next()
-		if cl.Kind != "RP" {
+		if cl.Kind != TokRp {
 			raise(cl.Line, "「)」が必要です")
 		}
 		return inner
-	case "CALL":
+	case TokCall:
 		if t.Form == Koto {
 			return &Ref{t.S, nil, t.Line}
 		}

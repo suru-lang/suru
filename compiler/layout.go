@@ -41,7 +41,7 @@ func buildLayout(lines []*Line) []*LNode {
 			// 行頭が ならば/そうでなければ の行は前の文の続き。
 			// 「… ならば 以下の手順です」の後は、深い行の「以上」で閉じていれば続ける(#190)
 			first := ln.Tokens[0]
-			if len(nodes) > 0 && !ln.Closed && !nodes[len(nodes)-1].Line.Closed && first.Kind == "KW" && continuationKeywords[first.S] &&
+			if len(nodes) > 0 && !ln.Closed && !nodes[len(nodes)-1].Line.Closed && first.Kind == TokKw && continuationKeywords[first.S] &&
 				(!opensIka(nodes[len(nodes)-1].Line) || ikaClosedDeep(nodes[len(nodes)-1])) {
 				prev := nodes[len(nodes)-1]
 				prev.Children = append(prev.Children, node)
@@ -61,7 +61,7 @@ func buildLayout(lines []*Line) []*LNode {
 // opensIka は「… とは 以下の手順です」で終わる行か
 func opensIka(ln *Line) bool {
 	ts := nosep(ln.Tokens)
-	return len(ts) > 0 && ts[len(ts)-1].Kind == "KW" && (ikaWords[ts[len(ts)-1].S] || isTestHead(ts[len(ts)-1]) && len(ts) == 1)
+	return len(ts) > 0 && ts[len(ts)-1].Kind == TokKw && (ikaWords[ts[len(ts)-1].S] || isTestHead(ts[len(ts)-1]) && len(ts) == 1)
 }
 
 // ikaClosedDeep は「以下の手順です」の行で、深い行の「以上」で既に閉じているか(その後の続きの行は式の続き)
@@ -125,11 +125,11 @@ func closeOne(nodes []*LNode, i int) (*LNode, int) {
 		toks := n.Line.Tokens
 		k := -1
 		for x, t := range toks {
-			if t.Kind == "KW" && ikaWords[t.S] {
+			if t.Kind == TokKw && ikaWords[t.S] {
 				k = x
 			}
 		}
-		do := &Token{Kind: "DO", S: toks[k].S, Form: toks[k].S, Line: toks[k].Line, Do: body}
+		do := &Token{Kind: TokDo, S: toks[k].S, Form: toks[k].S, Line: toks[k].Line, Do: body}
 		line := append(append(append([]*Token{}, toks[:k]...), do), toks[k+1:]...)
 		n.Line = &Line{Indent: n.Line.Indent, Tokens: line, Number: n.Line.Number, Closed: n.Line.Closed}
 		n.Children = rest
@@ -178,7 +178,7 @@ func ijouBeforeContinuation(n *LNode) int {
 	}
 	for _, c := range n.Children[j+1:] {
 		ts := nosep(c.Line.Tokens)
-		if len(ts) == 0 || ts[0].Kind != "KW" || !continuationKeywords[ts[0].S] {
+		if len(ts) == 0 || ts[0].Kind != TokKw || !continuationKeywords[ts[0].S] {
 			return -1
 		}
 	}
@@ -189,9 +189,9 @@ func flatten(node *LNode) []*Token {
 	return withChildren(node.Line.Tokens, node.Children)
 }
 
-func isKw(t *Token, v string) bool { return t != nil && t.Kind == "KW" && t.S == v }
+func isKw(t *Token, v string) bool { return t != nil && t.Kind == TokKw && t.S == v }
 func isPart(t *Token, v string) bool {
-	return t != nil && t.Kind == "PART" && (v == "" || t.S == v)
+	return t != nil && t.Kind == TokPart && (v == "" || t.S == v)
 }
 
 func mergePiped(args Args, piped Node, key string) Args {

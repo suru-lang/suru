@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from .lexer import T_CALL, T_DO, T_KW, T_LP, T_NUM, T_OP, T_PART, T_PERIOD, T_RP, T_SEP, T_STR, T_WORD
 from .paths import LIB_DIR, PRELUDE_NAME, PRELUDE_PATH, SOURCE_SUFFIX
 from .errors import SuruError
 from .lexer import (
@@ -138,7 +139,7 @@ class ExprParser:
         self.case_indents: list[list[int]] = []  # 読んでいる場合分けの、場合の行の字下げ(外側から。分からなければ -1)
 
     def _skip(self, i: int) -> int:
-        while i < len(self.tokens) and self.tokens[i].kind == "SEP":
+        while i < len(self.tokens) and self.tokens[i].kind == T_SEP:
             i += 1
         return i
 
@@ -159,7 +160,7 @@ class ExprParser:
 
     def sep_here(self) -> bool:
         """直前に読んだトークンの後に区切りがあるか"""
-        return self.pos < len(self.tokens) and self.tokens[self.pos].kind == "SEP"
+        return self.pos < len(self.tokens) and self.tokens[self.pos].kind == T_SEP
 
     def sep_stop(self) -> bool:
         return self.stop_sep and self.sep_here()
@@ -173,7 +174,7 @@ class ExprParser:
         expr = self.expr()
         tok = self.peek()
         if tok is not None:
-            if tok.kind == "RP":
+            if tok.kind == T_RP:
                 raise SuruError("対応する「(」のない「)」があります", tok.line)
             if is_kw(tok, KW_IJOU):
                 raise SuruError(f"対応する「もし 値 が」の場合分けか「以下の手順です」のない「{KW_IJOU}」があります", tok.line)
@@ -228,18 +229,18 @@ class ExprParser:
         depth = 0
         while i < len(self.tokens):
             t = self.tokens[i]
-            if t.kind == "LP":
+            if t.kind == T_LP:
                 depth += 1
-            elif t.kind == "RP":
+            elif t.kind == T_RP:
                 depth -= 1
                 if depth < 0:
                     return False
             elif depth == 0:
-                if t.kind == "PERIOD" or (t.kind == "KW" and t.value in stops + (KW_THEN, KW_ELSE, KW_TOWA)):
+                if t.kind == T_PERIOD or (t.kind == T_KW and t.value in stops + (KW_THEN, KW_ELSE, KW_TOWA)):
                     return False
-                if t.kind == "SEP" and self.stop_sep:
+                if t.kind == T_SEP and self.stop_sep:
                     return False
-                if t.kind == "CALL":
+                if t.kind == T_CALL:
                     return True
             i += 1
         return False
@@ -254,21 +255,21 @@ class ExprParser:
             args: dict = {}
             while True:
                 tok = self.peek()
-                if tok is None or tok.kind in ("RP", "PERIOD") or (tok.kind == "KW" and tok.value in CONTINUATION_KEYWORDS):
+                if tok is None or tok.kind in (T_RP, T_PERIOD) or (tok.kind == T_KW and tok.value in CONTINUATION_KEYWORDS):
                     break
-                if tok.kind == "CALL" and tok.form == SHITA:
+                if tok.kind == T_CALL and tok.form == SHITA:
                     self.next()
                     res = self.peek()
-                    if res is None or res.kind != "WORD" or res.value not in (RESULT, CONTENT):
+                    if res is None or res.kind != T_WORD or res.value not in (RESULT, CONTENT):
                         raise SuruError(f"「{tok.value[:-len(SURU)]}した」の後には「結果」か「中身」を書いてください", tok.line)
                     self.next()
                     if has_piped:
                         args = merge_piped(args, piped)
                     value: Any = Run(Call(tok.value, args, tok.line), tok.line, res.value == CONTENT)
                     args, piped, has_piped = {}, None, False
-                elif tok.kind == "CALL" and tok.form != KOTO:
+                elif tok.kind == T_CALL and tok.form != KOTO:
                     break
-                elif tok.kind == "CALL":  # …すること
+                elif tok.kind == T_CALL:  # …すること
                     self.next()
                     if not is_part(self.peek()):
                         # 区間の最後の「こと」は、前に並んだ引数を受け取る(部分適用)
@@ -288,7 +289,7 @@ class ExprParser:
                 part = self.peek()
                 if is_kw(part, KW_GA) and self.predicate_ahead(1):
                     # 「n が 偶数である」: 述語の前の「が」は主語の助詞
-                    part = Token("PART", GA, part.line)
+                    part = Token(T_PART, GA, part.line)
                 if is_part(part):
                     if part.value == WO and is_kw(self.peek(1), KW_RETURN):
                         # 「… を 返すこと」: 無名関数の本体の終わり
@@ -308,7 +309,7 @@ class ExprParser:
                     raise SuruError("値の後に助詞(を・に・で・から・へ・より)か「…する」が必要です", line)
                 return value
             tok = self.peek()
-            if tok is None or tok.kind != "CALL":
+            if tok is None or tok.kind != T_CALL:
                 line = tok.line if tok else self.last_line()
                 if has_piped:
                     raise SuruError("「して」の後は「…する」で終わる必要があります", line)
@@ -334,7 +335,7 @@ class ExprParser:
     def sep_indent(self, i: int) -> int:
         """i から続く区切りのうち、行の切れ目の区切りの字下げ(なければ -1)"""
         d = -1
-        while i < len(self.tokens) and self.tokens[i].kind == "SEP":
+        while i < len(self.tokens) and self.tokens[i].kind == T_SEP:
             if isinstance(self.tokens[i].value, int):
                 d = self.tokens[i].value
             i += 1
@@ -389,7 +390,7 @@ class ExprParser:
                     if is_kw(self.peek(), KW_IJOU):
                         self.next()
                     break
-                if tok is None or tok.kind in ("RP", "PERIOD") or not self.sep_here():
+                if tok is None or tok.kind in (T_RP, T_PERIOD) or not self.sep_here():
                     break
                 if here[0] < 0:
                     here[0] = self.sep_indent(self.pos)
@@ -414,11 +415,11 @@ class ExprParser:
 
     def _compares_at(self, k: int) -> bool:
         t = self.peek(k)
-        return is_kw(t, KW_GA) or (t is not None and t.kind == "OP" and t.value in ("==", "!=", "<", ">", "<=", ">="))
+        return is_kw(t, KW_GA) or (t is not None and t.kind == T_OP and t.value in ("==", "!=", "<", ">", "<=", ">="))
 
     def at_named(self) -> bool:
         t0, t1 = self.peek(), self.peek(1)
-        return t0 is not None and t0.kind == "WORD" and is_kw(t1, KW_WA)
+        return t0 is not None and t0.kind == T_WORD and is_kw(t1, KW_WA)
 
     def pattern(self) -> Any:
         if self.at_named():
@@ -480,23 +481,23 @@ class ExprParser:
 
     def pattern_item(self) -> Any:
         tok = self.next()
-        if tok.kind == "WORD":
+        if tok.kind == T_WORD:
             if is_nullary(tok.value):
                 return PCtor(tok.value, [], tok.line)
             if not tok.quoted and is_all_hiragana(tok.value):
                 raise hiragana_name_error(tok.value, tok.line)
             return PBind(tok.value)
-        if tok.kind in ("NUM", "STR"):
-            return PValue(Num(tok.value) if tok.kind == "NUM" else Str(tok.value))
-        if tok.kind == "OP" and tok.value == "-" and self.peek() is not None and self.peek().kind == "NUM":
+        if tok.kind in (T_NUM, T_STR):
+            return PValue(Num(tok.value) if tok.kind == T_NUM else Str(tok.value))
+        if tok.kind == T_OP and tok.value == "-" and self.peek() is not None and self.peek().kind == T_NUM:
             return PValue(Num(-self.next().value))
-        if tok.kind == "LP":
+        if tok.kind == T_LP:
             save = self.stop_sep
             self.stop_sep = False
             inner = self.pattern()
             self.stop_sep = save
             close = self.next()
-            if close.kind != "RP":
+            if close.kind != T_RP:
                 raise SuruError("「)」が必要です", close.line)
             return inner
         raise SuruError(f"パターンに「{tok.value}」は書けません", tok.line)
@@ -523,7 +524,7 @@ class ExprParser:
     def named_continues(self) -> bool:
         """「横 は 3 で 縦 は …」の「で」の後に「名前 は」が続くか"""
         t2 = self.peek(2)
-        return is_part(self.peek(), "で") and self.peek(1) is not None and self.peek(1).kind == "WORD" and is_kw(t2, KW_WA)
+        return is_part(self.peek(), "で") and self.peek(1) is not None and self.peek(1).kind == T_WORD and is_kw(t2, KW_WA)
 
     # --- 組を作る ---------------------------------------------------------
     def named_construct(self) -> Any:
@@ -626,19 +627,19 @@ class ExprParser:
         depth = 0
         while i < len(self.tokens):
             t = self.tokens[i]
-            if t.kind == "LP":
+            if t.kind == T_LP:
                 depth += 1
-            elif t.kind == "RP":
+            elif t.kind == T_RP:
                 depth -= 1
                 if depth < 0:
                     return False
             elif depth == 0:
-                if t.kind == "PERIOD" or (t.kind == "KW" and t.value in (KW_THEN, KW_ELSE, KW_GA, KW_TOWA, KW_KATSU, KW_MATAHA)):
+                if t.kind == T_PERIOD or (t.kind == T_KW and t.value in (KW_THEN, KW_ELSE, KW_GA, KW_TOWA, KW_KATSU, KW_MATAHA)):
                     return False
-                if t.kind == "SEP" and self.stop_sep:
+                if t.kind == T_SEP and self.stop_sep:
                     return False
-                if t.kind == "CALL":
-                    if t.form == KOTO and i + 1 < len(self.tokens) and self.tokens[i + 1].kind == "PART":
+                if t.kind == T_CALL:
+                    if t.form == KOTO and i + 1 < len(self.tokens) and self.tokens[i + 1].kind == T_PART:
                         i += 1  # 「偶数であること で 全部真である」: 引数に渡す関数の値は飛ばす
                         continue
                     return is_predicate(t.value) and t.form == SURU
@@ -661,7 +662,7 @@ class ExprParser:
                 no = self.next()
                 right = Construct(self.next().value, [right], no.line)
             return BinOp("==", left, right, tok.line)
-        if tok is not None and tok.kind == "OP" and tok.value in ("==", "!=", "<", ">", "<=", ">="):
+        if tok is not None and tok.kind == T_OP and tok.value in ("==", "!=", "<", ">", "<=", ">="):
             self.next()
             right = self.additive()
             return BinOp(tok.value, left, right, tok.line)
@@ -669,21 +670,21 @@ class ExprParser:
 
     def additive(self) -> Any:
         left = self.term()
-        while (tok := self.peek()) is not None and tok.kind == "OP" and tok.value in ("+", "-") and not self.sep_stop():
+        while (tok := self.peek()) is not None and tok.kind == T_OP and tok.value in ("+", "-") and not self.sep_stop():
             self.next()
             left = BinOp(tok.value, left, self.term(), tok.line)
         return left
 
     def term(self) -> Any:
         left = self.unary()
-        while (tok := self.peek()) is not None and tok.kind == "OP" and tok.value in ("*", "/", "%") and not self.sep_stop():
+        while (tok := self.peek()) is not None and tok.kind == T_OP and tok.value in ("*", "/", "%") and not self.sep_stop():
             self.next()
             left = BinOp(tok.value, left, self.unary(), tok.line)
         return left
 
     def unary(self) -> Any:
         tok = self.peek()
-        if tok is not None and tok.kind == "OP" and tok.value == "-":
+        if tok is not None and tok.kind == T_OP and tok.value == "-":
             self.next()
             return Neg(self.unary())
         return self.power()
@@ -691,7 +692,7 @@ class ExprParser:
     def power(self) -> Any:
         base = self.postfix()
         tok = self.peek()
-        if tok is not None and tok.kind == "OP" and tok.value == "^" and not self.sep_stop():
+        if tok is not None and tok.kind == T_OP and tok.value == "^" and not self.sep_stop():
             self.next()
             return BinOp("^", base, self.unary(), tok.line)  # 右結合
         return base
@@ -701,11 +702,11 @@ class ExprParser:
         node = self.atom()
         while is_kw(self.peek(), KW_NO) and not self.sep_stop():
             nxt = self.peek(1)
-            if is_ctor(nxt) or (self.in_named and nxt is not None and nxt.kind == "LP"):
+            if is_ctor(nxt) or (self.in_named and nxt is not None and nxt.kind == T_LP):
                 break  # 「… の 型名」は list_expr で、「横 は 10 の （…）」は named_construct で読む
             no = self.next()
             name = self.next()
-            if name.kind != "WORD":
+            if name.kind != T_WORD:
                 raise SuruError(
                     f"「の」の後には {'・'.join(sorted(PROPERTIES))} かフィールドの名前を書いてください", no.line
                 )
@@ -722,13 +723,13 @@ class ExprParser:
         depth, i, is_block = 0, self.pos, False
         while i < len(self.tokens):
             t = self.tokens[i]
-            if t.kind == "LP":
+            if t.kind == T_LP:
                 depth += 1
-            elif t.kind == "RP":
+            elif t.kind == T_RP:
                 if depth == 0:
                     break
                 depth -= 1
-            elif depth == 0 and (t.kind == "PERIOD" or is_kw(t, KW_TOWA)):
+            elif depth == 0 and (t.kind == T_PERIOD or is_kw(t, KW_TOWA)):
                 is_block = True
             i += 1
         else:
@@ -737,7 +738,7 @@ class ExprParser:
             return None
         inner = self.tokens[self.pos : i]
         self.pos = i + 1
-        sentences = split_sentences(inner + [Token("PERIOD", PERIOD, open_tok.line)])
+        sentences = split_sentences(inner + [Token(T_PERIOD, PERIOD, open_tok.line)])
         if not sentences:
             raise SuruError("括弧の中に式がありません", open_tok.line)
         nodes = [Node(Line(0, s, s[0].line, closed=True)) for s in sentences]
@@ -748,9 +749,9 @@ class ExprParser:
         depth, i = 0, self.pos
         while i < len(self.tokens):
             t = self.tokens[i]
-            if t.kind == "LP":
+            if t.kind == T_LP:
                 depth += 1
-            elif t.kind == "RP":
+            elif t.kind == T_RP:
                 if depth == 0:
                     break
                 depth -= 1
@@ -759,7 +760,7 @@ class ExprParser:
             raise SuruError("「(」に対応する「)」がありません", open_tok.line)
         inner = self.tokens[self.pos : i]
         self.pos = i + 1
-        sentences = [strip_seps(x) for x in split_sentences(inner + [Token("PERIOD", PERIOD, open_tok.line)])]
+        sentences = [strip_seps(x) for x in split_sentences(inner + [Token(T_PERIOD, PERIOD, open_tok.line)])]
         sentences = [x for x in sentences if x]
         if not sentences:
             raise SuruError("手順の中に文がありません", open_tok.line)
@@ -767,24 +768,24 @@ class ExprParser:
 
     def atom(self) -> Any:
         tok = self.next()
-        if tok.kind == "NUM":
+        if tok.kind == T_NUM:
             return Num(tok.value, tok.line)
-        if tok.kind == "STR":
+        if tok.kind == T_STR:
             return Str(tok.value, tok.line)
-        if tok.kind == "DO":
+        if tok.kind == T_DO:
             # 「以下の手順です」+ 文 + 「以上」
             do = parse_do(tok.value, tok.line)
             do.io = tok.form == KW_IKA_IO
             return do
-        if tok.kind == "WORD":
+        if tok.kind == T_WORD:
             nxt = self.tokens[self.pos] if self.pos < len(self.tokens) else None
-            if tok.value in (TEJUN, TEJUN_IO) and not tok.quoted and nxt is not None and nxt.kind == "LP":
+            if tok.value in (TEJUN, TEJUN_IO) and not tok.quoted and nxt is not None and nxt.kind == T_LP:
                 self.next()
                 do = self.paren_do(nxt)
                 do.io = tok.value == TEJUN_IO
                 return do
             return Var(tok.value, tok.line, tok.quoted)
-        if tok.kind == "LP":
+        if tok.kind == T_LP:
             block = self.paren_block(tok)
             if block is not None:
                 return block
@@ -793,10 +794,10 @@ class ExprParser:
             inner = self.expr()
             self.stop_sep = save
             close = self.next()
-            if close.kind != "RP":
+            if close.kind != T_RP:
                 raise SuruError("「)」が必要です", close.line)
             return inner
-        if tok.kind == "CALL" and tok.form == KOTO:
+        if tok.kind == T_CALL and tok.form == KOTO:
             return Ref(tok.value, {}, tok.line)
         raise SuruError(f"ここに「{tok.value}」は書けません", tok.line)
 
@@ -807,16 +808,16 @@ def parse_definition_head(tokens: list[Token], line: int) -> tuple[str, list, bo
     if not tokens:
         raise SuruError("「とは」の前に定義する名前が必要です", line)
     last = tokens[-1]
-    if last.kind == "CALL" and is_predicate(last.value):
+    if last.kind == T_CALL and is_predicate(last.value):
         if last.negated:
             raise SuruError("述語は「…である」の形で定義してください(「…でない」は自動で使えます)", last.line)
-        tokens = [Token("PART", GA, t.line) if is_kw(t, KW_GA) else t for t in tokens]
+        tokens = [Token(T_PART, GA, t.line) if is_kw(t, KW_GA) else t for t in tokens]
     for t in tokens:
-        if t.kind == "WORD" and not t.quoted and is_all_hiragana(t.value) and t.value != "それぞれ":
+        if t.kind == T_WORD and not t.quoted and is_all_hiragana(t.value) and t.value != "それぞれ":
             raise hiragana_name_error(t.value, t.line)
-    if last.kind == "WORD" and len(tokens) == 1:
+    if last.kind == T_WORD and len(tokens) == 1:
         return last.value, [], False  # 値の定義: 「税率 とは 0.1」
-    if last.kind != "CALL" or last.form != SURU:
+    if last.kind != T_CALL or last.form != SURU:
         raise not_suru_error(last)
     if any(_is_pattern_token(t) for t in tokens[:-1]):
         return last.value, parse_pattern_head(tokens[:-1], line), True
@@ -824,15 +825,15 @@ def parse_definition_head(tokens: list[Token], line: int) -> tuple[str, list, bo
     names: list[str] = []
     prev = tokens[0]  # 1つ前の字句(names が空でなければ必ずある)
     for t in tokens[:-1]:
-        if t.kind == "WORD":
+        if t.kind == T_WORD:
             if names and not is_kw(prev, KW_TO):
                 raise SuruError("引数名の後には助詞(を・に・で・から・へ・より)が必要です", t.line)
             names.append(t.value)
         elif is_kw(t, KW_TO):
-            if not names or prev.kind != "WORD":
+            if not names or prev.kind != T_WORD:
                 raise SuruError("「と」の前に引数名が必要です", t.line)
-        elif t.kind == "PART":
-            if not names or prev.kind != "WORD":
+        elif t.kind == T_PART:
+            if not names or prev.kind != T_WORD:
                 raise SuruError(f"助詞「{t.value}」の前に引数名が必要です", t.line)
             if any(p == t.value for p, _ in params):
                 raise SuruError(f"助詞「{t.value}」が2回使われています(1つの関数で各助詞は1回まで)", t.line)
@@ -849,11 +850,11 @@ def parse_definition_head(tokens: list[Token], line: int) -> tuple[str, list, bo
 
 def _is_pattern_token(t: Token) -> bool:
     """引数に値や形を書いた定義(場合ごとの関数定義)かどうか"""
-    if t.kind in ("NUM", "STR", "LP", "RP", "OP"):
+    if t.kind in (T_NUM, T_STR, T_LP, T_RP, T_OP):
         return True
-    if t.kind == "KW" and t.value in (KW_NO, KW_WA):
+    if t.kind == T_KW and t.value in (KW_NO, KW_WA):
         return True
-    return t.kind == "WORD" and is_nullary(t.value)
+    return t.kind == T_WORD and is_nullary(t.value)
 
 
 def parse_pattern_head(tokens: list[Token], line: int) -> list:
@@ -862,14 +863,14 @@ def parse_pattern_head(tokens: list[Token], line: int) -> list:
     cur: list[Token] = []
     depth = 0
     for k, t in enumerate(tokens):
-        if t.kind == "LP":
+        if t.kind == T_LP:
             depth += 1
-        elif t.kind == "RP":
+        elif t.kind == T_RP:
             depth -= 1
         named_and = (
-            is_part(t, "で") and k + 2 < len(tokens) and tokens[k + 1].kind == "WORD" and is_kw(tokens[k + 2], KW_WA)
+            is_part(t, "で") and k + 2 < len(tokens) and tokens[k + 1].kind == T_WORD and is_kw(tokens[k + 2], KW_WA)
         )
-        if t.kind == "PART" and depth == 0 and not named_and:
+        if t.kind == T_PART and depth == 0 and not named_and:
             if not cur:
                 raise SuruError(f"助詞「{t.value}」の前に引数が必要です", t.line)
             if any(p == t.value for p, _ in segments):
@@ -974,9 +975,9 @@ def merge_clauses(statements: list) -> list:
 def find_top_level(tokens: list[Token], value: str) -> int | None:
     depth = 0
     for i, t in enumerate(tokens):
-        if t.kind == "LP":
+        if t.kind == T_LP:
             depth += 1
-        elif t.kind == "RP":
+        elif t.kind == T_RP:
             depth -= 1
         elif depth == 0 and is_kw(t, value):
             return i
@@ -990,12 +991,12 @@ def _index_of(raw: list[Token], tok: Token) -> int:
 def with_children(tokens: list[Token], children: list[Node]) -> list[Token]:
     """行のトークンに深い行を続ける。「以下の手順です」で終わる行なら、深い行(手順の文)を1つの DO トークンにする"""
     toks = nosep(tokens)
-    if children and toks and toks[-1].kind == "KW" and toks[-1].value in IKA_WORDS:
+    if children and toks and toks[-1].kind == T_KW and toks[-1].value in IKA_WORDS:
         k = len(tokens) - 1 - tokens[::-1].index(toks[-1])
-        return list(tokens[:k]) + [Token("DO", children, toks[-1].line, toks[-1].value)] + list(tokens[k + 1 :])
+        return list(tokens[:k]) + [Token(T_DO, children, toks[-1].line, toks[-1].value)] + list(tokens[k + 1 :])
     out = list(tokens)
     for c in children:
-        out.append(Token("SEP", c.line.indent, c.line.number))
+        out.append(Token(T_SEP, c.line.indent, c.line.number))
         out.extend(flatten(c))
     return out
 
@@ -1007,7 +1008,7 @@ def parse_statement(node: Node) -> Any:
         raise SuruError(f"対応する「以下の手順です」のない「{KW_IJOU}」があります", tokens[0].line)
     if any(is_test_head(t) for t in tokens):
         return parse_test_block(node, tokens)
-    if tokens[0].kind == "WORD" and not tokens[0].quoted and tokens[0].value == KW_EXAMPLE:
+    if tokens[0].kind == T_WORD and not tokens[0].quoted and tokens[0].value == KW_EXAMPLE:
         return parse_example(node)
     if is_kw(tokens[0], KW_SOREKARA):
         rest = raw[_index_of(raw, tokens[0]) + 1 :]
@@ -1026,7 +1027,7 @@ def parse_statement(node: Node) -> Any:
         if find_top_level(nosep(rest), KW_TOWA) is None:
             # 性質の関数の宣言: 「ただし、x を 文字列化する。」
             head = nosep(flatten(inner_node))
-            if head[-1].kind != "CALL" or head[-1].form != SURU:
+            if head[-1].kind != T_CALL or head[-1].form != SURU:
                 raise SuruError("「ただし」の後には「…とは」の定義を書いてください", tokens[0].line)
             name, params, _ = parse_definition_head(head, node.line.number)
             return Proviso(None, tokens[0].line, sig=(name, params))
@@ -1047,30 +1048,30 @@ def parse_statement(node: Node) -> Any:
         sig = try_parse_type_sig(nosep(flatten(node)))
         if sig is not None:
             return sig
-        if len(tokens) == 3 and tokens[0].kind == "WORD" and is_kw(tokens[1], KW_WA) and tokens[2].kind == "WORD":
+        if len(tokens) == 3 and tokens[0].kind == T_WORD and is_kw(tokens[1], KW_WA) and tokens[2].kind == T_WORD:
             return parse_trait_impl(node, tokens)
         return ExprParser(flatten(node)).parse_all()
     head = tokens[:towa]
     after = raw[_index_of(raw, tokens[towa]) + 1 :]
-    if len(head) == 3 and head[0].kind == "WORD" and is_kw(head[1], KW_TOIU) and is_kw(head[2], KW_SEISHITSU):
+    if len(head) == 3 and head[0].kind == T_WORD and is_kw(head[1], KW_TOIU) and is_kw(head[2], KW_SEISHITSU):
         return parse_trait_decl(node, head[0], after)
     name, params, is_function = parse_definition_head(head, node.line.number)
     if MODULE_SEP in name and not head[0].qualified:
         raise SuruError(f"「{name}」: 読み込んだファイルの中の名前は定義できません", head[0].line)
     after_t = nosep(after)
-    if len(after_t) == 1 and after_t[0].kind == "KW" and after_t[0].value in IKA_WORDS:
+    if len(after_t) == 1 and after_t[0].kind == T_KW and after_t[0].value in IKA_WORDS:
         # 「挨拶する とは 以下の手順です」+ 文 + 「以上」(文は close_ijou が深い行にまとめた)
         do = parse_do(node.children, node.line.number)
         do.io = after_t[0].value == KW_IKA_IO
         return Define(name, params, do, is_function, node.line.number)
-    if (len(after_t) == 1 and after_t[0].kind == "WORD" and after_t[0].value in (TEJUN, TEJUN_IO)
+    if (len(after_t) == 1 and after_t[0].kind == T_WORD and after_t[0].value in (TEJUN, TEJUN_IO)
             and not after_t[0].quoted and node.children):
         # 「挨拶する とは 手順」+ 深い行: 深い行を順に行う(「入出力手順」なら動作だけ)
         do = parse_do(node.children, node.line.number)
         do.io = after_t[0].value == TEJUN_IO
         return Define(name, params, do, is_function, node.line.number)
-    if (len(after_t) == 2 and after_t[0].kind == "WORD" and after_t[0].value == KW_EXTERN and not after_t[0].quoted
-            and after_t[1].kind == "STR" and not node.children):
+    if (len(after_t) == 2 and after_t[0].kind == T_WORD and after_t[0].value == KW_EXTERN and not after_t[0].quoted
+            and after_t[1].kind == T_STR and not node.children):
         # 「x を 余弦にする とは 外部の「cos」」: C の関数を呼ぶ
         sym = after_t[1].value
         if not sym.isascii() or not (sym[:1].isalpha() or sym[:1] == "_") or not all(c.isalnum() or c == "_" for c in sym):
@@ -1078,8 +1079,8 @@ def parse_statement(node: Node) -> Any:
         if sym.startswith(("rt_", "suru_")):
             raise SuruError(f"「{sym}」は「する」の実行時が使う名前なので、外部の関数にできません", after_t[1].line)
         return Define(name, params, Extern(sym, after_t[1].line), is_function, node.line.number)
-    if (len(after_t) >= 5 and after_t[0].kind == "WORD" and after_t[0].value == KW_EXTERN and not after_t[0].quoted
-            and after_t[1].kind == "STR" and after_t[2].kind == "LP" and after_t[-1].kind == "RP" and not node.children):
+    if (len(after_t) >= 5 and after_t[0].kind == T_WORD and after_t[0].value == KW_EXTERN and not after_t[0].quoted
+            and after_t[1].kind == T_STR and after_t[2].kind == T_LP and after_t[-1].kind == T_RP and not node.children):
         # 「… とは 外部の「pcre2_match_8」（c と s と n と o と 0 と md と 0）」: C に渡す引数を並べて書く
         sym = after_t[1].value
         if not sym.isascii() or not (sym[:1].isalpha() or sym[:1] == "_") or not all(c.isalnum() or c == "_" for c in sym):
@@ -1088,8 +1089,8 @@ def parse_statement(node: Node) -> Any:
             raise SuruError(f"「{sym}」は「する」の実行時が使う名前なので、外部の関数にできません", after_t[1].line)
         return Define(name, params, Extern(sym, after_t[1].line, cargs=_loader.parse_extern_args(after_t[3:-1], after_t[2])),
                       is_function, node.line.number)
-    if (len(after_t) == 4 and after_t[0].kind == "WORD" and after_t[0].value == KW_EXTERN and not after_t[0].quoted
-            and after_t[1].kind == "LP" and after_t[2].kind == "WORD" and after_t[3].kind == "RP" and not node.children):
+    if (len(after_t) == 4 and after_t[0].kind == T_WORD and after_t[0].value == KW_EXTERN and not after_t[0].quoted
+            and after_t[1].kind == T_LP and after_t[2].kind == T_WORD and after_t[3].kind == T_RP and not node.children):
         # 「x を f で 呼ぶ とは 外部の（f）」: 引数 f の番地にある C の関数を呼ぶ
         return Define(name, params, Extern("", after_t[2].line, pointer=after_t[2].value), is_function, node.line.number)
     if nosep(after):
@@ -1167,7 +1168,7 @@ def name_examples(statements: list) -> None:
 
 
 def _is_type_word(tok: Token) -> bool:
-    return tok.kind == "WORD" and (
+    return tok.kind == T_WORD and (
         tok.value in BUILTIN_TYPES or tok.value in _nodes._CTX.types or (len(tok.value) == 1 and tok.value in TYPE_VAR_NAMES)
     )
 
@@ -1177,7 +1178,7 @@ RETURNS_ONLY_FUN = "「を 返す」は関数の型の宣言の終わりにだ�
 
 def drop_returns(right: list[Token]) -> tuple[list[Token], bool]:
     """型の宣言の「は」より後ろの終わりの飾り「を 返す」「を 返します」を取り除く"""
-    if len(right) >= 3 and right[-2].kind == "PART" and right[-2].value == WO and right[-1].kind == "KW" \
+    if len(right) >= 3 and right[-2].kind == T_PART and right[-2].value == WO and right[-1].kind == T_KW \
             and right[-1].value in (KW_HENSU, KW_HENSU_POLITE):
         return right[:-2], True
     return right, False
@@ -1189,10 +1190,10 @@ def action_returning(tokens: list[Token]) -> list[Token]:
     i = 0
     while i < len(tokens):
         t = tokens[i]
-        if (t.kind == "PART" and t.value == WO and i + 2 < len(tokens) and is_kw(tokens[i + 1], KW_HENSU)
-                and tokens[i + 2].kind == "WORD" and tokens[i + 2].value in (ACTION_TYPE, ACTION_ALIAS)
+        if (t.kind == T_PART and t.value == WO and i + 2 < len(tokens) and is_kw(tokens[i + 1], KW_HENSU)
+                and tokens[i + 2].kind == T_WORD and tokens[i + 2].value in (ACTION_TYPE, ACTION_ALIAS)
                 and not tokens[i + 2].quoted):
-            out.append(Token("KW", KW_NO, t.line))
+            out.append(Token(T_KW, KW_NO, t.line))
             out.append(tokens[i + 2])
             i += 3
             continue
@@ -1215,13 +1216,13 @@ def try_parse_type_sig(tokens: list[Token]) -> TypeSig | None:
     last = left[-1]
     right, returns = drop_returns(right)
     left, right = action_returning(left), action_returning(right)
-    if last.kind == "CALL" and last.form == SURU and not last.negated:
+    if last.kind == T_CALL and last.form == SURU and not last.negated:
         # 関数: 「型 助詞 型 助詞 … 名前する は 型」(後ろに「を 返す」を付けてもよい)
         params = []
         i = 0
         while i < len(left) - 1:
             t, i = parse_param_type(left, i, len(left) - 1)
-            if i >= len(left) - 1 or not (left[i].kind == "PART" or is_kw(left[i], GA)):
+            if i >= len(left) - 1 or not (left[i].kind == T_PART or is_kw(left[i], GA)):
                 raise SuruError("型の宣言では、引数の型の後に助詞を書いてください(「数 を 階乗する は 数」)", line)
             params.append((left[i].value, t))
             i += 1
@@ -1229,11 +1230,11 @@ def try_parse_type_sig(tokens: list[Token]) -> TypeSig | None:
         if any(p == q for k, (p, _) in enumerate(params) for q, _ in params[:k]):
             raise SuruError(f"「{name}」の型の宣言で同じ助詞が2回使われています", line)
         return TypeSig(name, params, parse_type_all(right, line), line)
-    if (last.kind in ("WORD", "CALL") and len(left) >= 2 and (left[-2].kind == "PART" or is_kw(left[-2], GA))
+    if (last.kind in (T_WORD, T_CALL) and len(left) >= 2 and (left[-2].kind == T_PART or is_kw(left[-2], GA))
             and _parses_as_type(right, line)):
         # 「数 で 流す は 数 を 返す 入出力動作」: 関数の型の宣言のつもりで、名前が「する」で終わっていない
         raise not_suru_error(last)
-    if len(left) == 1 and left[0].kind == "WORD" and right and (_is_type_word(right[0]) or right[0].kind == "LP"):
+    if len(left) == 1 and left[0].kind == T_WORD and right and (_is_type_word(right[0]) or right[0].kind == T_LP):
         # 値: 「税率 は 数」(「点 は 比較可能」は性質の実装)
         if len(right) == 1 and not _is_type_word(right[0]):
             return None
@@ -1260,7 +1261,7 @@ def parse_param_type(tokens: list[Token], i: int, end: int) -> tuple[Any, int]:
 def not_suru_error(last: Token) -> SuruError:
     """関数名が「する」で終わっていない(「x で 流す とは …」「数 で 流す は 数」)"""
     word = str(last.value)
-    if last.kind == "CALL" and word.endswith(SURU):
+    if last.kind == T_CALL and word.endswith(SURU):
         word = word[: -len(SURU)] + last.form
     return SuruError(f"関数名は「する」で終わる必要があります(「{word}」)", last.line)
 
@@ -1285,9 +1286,9 @@ def parse_type_all(tokens: list[Token], line: int) -> Any:
 def _matching(tokens: list[Token], i: int) -> int:
     depth = 0
     for j in range(i, len(tokens)):
-        if tokens[j].kind == "LP":
+        if tokens[j].kind == T_LP:
             depth += 1
-        elif tokens[j].kind == "RP":
+        elif tokens[j].kind == T_RP:
             depth -= 1
             if depth == 0:
                 return j
@@ -1300,7 +1301,7 @@ def parse_type(tokens: list[Token], i: int) -> tuple[Any, int]:
         raise SuruError("型が必要です", tokens[-1].line)
     tok = tokens[i]
     args: list | None = None
-    if tok.kind == "LP":
+    if tok.kind == T_LP:
         j = _matching(tokens, i)
         inner = tokens[i + 1 : j]
         i = j + 1
@@ -1311,12 +1312,12 @@ def parse_type(tokens: list[Token], i: int) -> tuple[Any, int]:
             t = None
         else:
             t = parse_type_all(inner, tok.line)
-    elif tok.kind == "WORD":
+    elif tok.kind == T_WORD:
         t = _type_word(tok, [])
         i += 1
     else:
         raise SuruError(f"「{tok.value}」は型ではありません", tok.line)
-    while i + 1 < len(tokens) and is_kw(tokens[i], KW_NO) and tokens[i + 1].kind == "WORD":
+    while i + 1 < len(tokens) and is_kw(tokens[i], KW_NO) and tokens[i + 1].kind == T_WORD:
         t = _type_word(tokens[i + 1], args if args is not None else [t])
         args = None
         i += 2
@@ -1350,14 +1351,14 @@ def parse_fun_type(tokens: list[Token], line: int) -> TypeFun:
         i = 0
         while i < k:
             t, i = parse_param_type(tokens[:k], i, k)
-            if i >= k or not (tokens[i].kind == "PART" or is_kw(tokens[i], GA)):
+            if i >= k or not (tokens[i].kind == T_PART or is_kw(tokens[i], GA)):
                 raise SuruError("関数の型では、引数の型の後に助詞を書いてください", line)
             params.append((tokens[i].value, t))
             i += 1
         rest = tokens[k + 1 :]
     else:
         rest = tokens
-    if len(rest) < 3 or not (rest[-2].kind == "PART" and rest[-2].value == "を") or not is_kw(rest[-1], KW_RETURN):
+    if len(rest) < 3 or not (rest[-2].kind == T_PART and rest[-2].value == "を") or not is_kw(rest[-1], KW_RETURN):
         raise SuruError("関数の型は「（数 を 受け取って 数 を 返すこと）」のように書きます", line)
     return TypeFun(params, parse_type_all(rest[:-2], line))
 
@@ -1365,9 +1366,9 @@ def parse_fun_type(tokens: list[Token], line: int) -> TypeFun:
 def split_top_level(tokens: list[Token], value: str) -> list[list[Token]]:
     out, cur, depth = [], [], 0
     for t in tokens:
-        if t.kind == "LP":
+        if t.kind == T_LP:
             depth += 1
-        elif t.kind == "RP":
+        elif t.kind == T_RP:
             depth -= 1
         if depth == 0 and is_kw(t, value):
             out.append(cur)
@@ -1379,7 +1380,7 @@ def split_top_level(tokens: list[Token], value: str) -> list[list[Token]]:
 
 
 def _check_name(tok: Token) -> str:
-    if tok.kind != "WORD":
+    if tok.kind != T_WORD:
         raise SuruError(f"名前に「{tok.value}」は使えません", tok.line)
     if not tok.quoted and is_all_hiragana(tok.value):
         raise hiragana_name_error(tok.value, tok.line)
@@ -1400,18 +1401,18 @@ C_STRUCT_TYPES_TEXT = "符号付き8・16・32・64、符号なし8・16・32・
 
 
 def _is_c_struct_word(tok: Token) -> bool:
-    return tok.kind == "WORD" and tok.value == C_STRUCT and not tok.quoted
+    return tok.kind == T_WORD and tok.value == C_STRUCT and not tok.quoted
 
 
 def c_field_type(td: TypeDef, field: str, toks: list[Token], tds: list, ctx: "ParseContext") -> str:
     """C構造体のフィールドの型の字句を、C の型の名前(スカラーか C構造体の型)にする"""
-    if len(toks) == 1 and toks[0].kind == "WORD":
+    if len(toks) == 1 and toks[0].kind == T_WORD:
         name = toks[0].value
         if name in C_STRUCT_VALUE_TYPES:
             return name
         if name in ctx.c_structs or any(t.c_struct and t.name == name for t in tds):
             return name
-    what = f"「{toks[0].value}」" if len(toks) == 1 and toks[0].kind == "WORD" else ""
+    what = f"「{toks[0].value}」" if len(toks) == 1 and toks[0].kind == T_WORD else ""
     raise SuruError(f"C構造体「{td.name}」のフィールド「{field}」の型{what}は C の型ではありません"
                     f"(書けるのは {C_STRUCT_TYPES_TEXT})", toks[0].line if toks else td.line)
 
@@ -1429,7 +1430,7 @@ def try_parse_typedef(node: Node) -> TypeDef | None:
     """「点 とは 横 と 縦 の 組」「図形 とは 半径 の 円 か 幅 と 高 の 長方形」「信号 とは 赤 か 黄 か 青」"""
     tokens = nosep(flatten(node))
     towa = find_top_level(tokens, KW_TOWA)
-    if towa != 1 or tokens[0].kind != "WORD":
+    if towa != 1 or tokens[0].kind != T_WORD:
         return None
     body = _split_trailing_kumi(tokens[2:])
     has_ka = find_top_level(body, KW_KA) is not None
@@ -1465,7 +1466,7 @@ def try_parse_typedef(node: Node) -> TypeDef | None:
     for alt in split_top_level(body, KW_KA):
         if not alt:
             raise SuruError("「か」の前後に形を書いてください", line)
-        if len(alt) == 1 and alt[0].kind == "WORD":
+        if len(alt) == 1 and alt[0].kind == T_WORD:
             ctors.append((_check_name(alt[0]), []))
             continue
         if len(alt) < 3 or not is_kw(alt[-2], KW_NO):
@@ -1487,14 +1488,14 @@ def try_parse_typedef(node: Node) -> TypeDef | None:
                 raise SuruError("フィールドの型は、型のすべてのフィールドに書くか、どれにも書かないかにしてください", last.line)
             for part in _split_typed_fields(alt[:-2], last.line):
                 if len(part) < 3 or not is_kw(part[1], KW_WA):
-                    if any(t.kind == "LP" for t in part):
+                    if any(t.kind == T_LP for t in part):
                         raise SuruError(TYPED_STYLE_MIXED, part[0].line)
                     raise SuruError("型を書くフィールドは「番号 は 数 で 名前 は 文字列 の 組」のように"
                                     "「フィールド名 は 型」を「で」で区切って書いてください", part[0].line if part else last.line)
                 typed_field(part[0], part[2:], fields, "は")
             ctors.append((cname, fields))
             continue
-        if any(t.kind == "LP" for t in alt[:-2]):
+        if any(t.kind == T_LP for t in alt[:-2]):
             # 「番号 （数） と 名前 （文字列） の 品」: フィールド名の後ろのかっこに型を書く
             typed = True if typed is None else typed
             if not typed:
@@ -1531,10 +1532,10 @@ TYPED_STYLE_MIXED = ("フィールドの型は、1つの型の中では「番号
 
 def _split_trailing_kumi(body: list[Token]) -> list[Token]:
     """空白の書き方で詰めて書いた最後の「の組」を「の 組」に分ける(「番号 と 名前 の組」)"""
-    if len(body) >= 2 and body[-1].kind == "WORD" and body[-1].value == KW_NO + KW_KUMI and not body[-1].quoted \
-            and not body[-1].qualified and body[-2].kind in ("WORD", "RP"):
+    if len(body) >= 2 and body[-1].kind == T_WORD and body[-1].value == KW_NO + KW_KUMI and not body[-1].quoted \
+            and not body[-1].qualified and body[-2].kind in (T_WORD, T_RP):
         last = body[-1]
-        return body[:-1] + [Token("KW", KW_NO, last.line), Token("KW", KW_KUMI, last.line)]
+        return body[:-1] + [Token(T_KW, KW_NO, last.line), Token(T_KW, KW_KUMI, last.line)]
     return body
 
 
@@ -1546,11 +1547,11 @@ def _split_paren_fields(tokens: list[Token], line: int) -> list[tuple[Token, lis
         if i >= len(tokens):
             raise SuruError("「と」の後にフィールド名が必要です", line)
         name_tok = tokens[i]
-        if name_tok.kind == "LP":
+        if name_tok.kind == T_LP:
             raise SuruError("かっこの前にフィールド名を書いてください(「番号 （数）」)", name_tok.line)
         if is_kw(name_tok, KW_WA):
             raise SuruError(TYPED_STYLE_MIXED, name_tok.line)
-        if i + 1 >= len(tokens) or tokens[i + 1].kind != "LP":
+        if i + 1 >= len(tokens) or tokens[i + 1].kind != T_LP:
             if i + 1 < len(tokens) and is_kw(tokens[i + 1], KW_WA):
                 raise SuruError(TYPED_STYLE_MIXED, tokens[i + 1].line)
             if i + 1 < len(tokens) and not is_kw(tokens[i + 1], KW_TO):
@@ -1578,11 +1579,11 @@ def _split_typed_fields(tokens: list[Token], line: int) -> list[list[Token]]:
     out: list[list[Token]] = [[]]
     depth = 0
     for t in tokens:
-        if t.kind == "LP":
+        if t.kind == T_LP:
             depth += 1
-        elif t.kind == "RP":
+        elif t.kind == T_RP:
             depth -= 1
-        if depth == 0 and t.kind == "PART" and t.value == "で":
+        if depth == 0 and t.kind == T_PART and t.value == "で":
             if not out[-1]:
                 raise SuruError("「で」の前にフィールドを書いてください", t.line)
             out.append([])
@@ -1613,7 +1614,7 @@ def parse_trait_decl(node: Node, name_tok: Token, after: list[Token]) -> TraitDe
             decl.defaults.append(_function_define(parse_statement(m), "性質の中", m.line.number))
             continue
         head = nosep(flatten(m))
-        if head[-1].kind != "CALL" or head[-1].form != SURU:
+        if head[-1].kind != T_CALL or head[-1].form != SURU:
             raise SuruError("性質の中には「a と b を 比較する」のような関数の宣言か、関数の定義を書いてください", m.line.number)
         fname, params, _ = parse_definition_head(head, m.line.number)
         decl.sigs.append((fname, params))
@@ -1687,9 +1688,9 @@ def attach_provisos(statements: list) -> list:
 
 def try_parse_visibility(tokens: list[Token]) -> Visibility | None:
     """「a と b は 非公開とする」「a は 公開とする」なら Visibility"""
-    if tokens and tokens[-1].kind == "PERIOD":
+    if tokens and tokens[-1].kind == T_PERIOD:
         tokens = tokens[:-1]
-    if (len(tokens) < 3 or tokens[-1].kind != "CALL" or tokens[-1].value not in (VIS_PUBLIC, VIS_PRIVATE)
+    if (len(tokens) < 3 or tokens[-1].kind != T_CALL or tokens[-1].value not in (VIS_PUBLIC, VIS_PRIVATE)
             or not is_kw(tokens[-2], KW_WA)):
         return None
     word = tokens[-1].value
@@ -1698,7 +1699,7 @@ def try_parse_visibility(tokens: list[Token]) -> Visibility | None:
         if i % 2 == 1:
             if not is_kw(t, KW_TO):
                 raise SuruError(f"「{word}」の前には、名前を「と」で並べてください(「確保する と 解放する は {word}」)", t.line)
-        elif t.kind in ("WORD", "CALL"):
+        elif t.kind in (T_WORD, T_CALL):
             names.append(t.value)
         else:
             raise SuruError(f"「{word}」の前には、このファイルで定義した名前を書いてください", t.line)

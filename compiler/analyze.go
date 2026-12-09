@@ -113,7 +113,7 @@ func AnalyzeFile(source, baseDir, path string) (a *Analysis) {
 					continue
 				}
 				a.Starts[t.Line.Line] = append(a.Starts[t.Line.Line], t.Line.Col)
-				if t.Kind == "WORD" {
+				if t.Kind == TokWord {
 					words = append(words, t)
 					a.Names = append(a.Names, NamePos{t.Line, t.S})
 				}
