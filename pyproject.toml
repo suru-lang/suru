@@ -55,3 +55,7 @@ target-version = "py310"
 
 [tool.ruff.lint]
 select = ["F", "E9"]
+
+# 試験の設定(#298)。手元で速く回すときは -m "not slow" で、3秒以上かかる試験を飛ばせる(CI では全部流す)
+[tool.pytest.ini_options]
+markers = ["slow: 3秒以上かかる試験。手元では -m \"not slow\" で飛ばせる(CI では全部流す)"]

@@ -78,6 +78,7 @@ def _compare_one(job: tuple[str, str, str]) -> str | None:
     return None if same else pathlib.Path(path).read_text(encoding="utf-8")
 
 
+@pytest.mark.slow
 def test_テストのプログラムで同じIRとエラー(suruc, tmp_path):
     # 2000 個ほどあるので、Python を毎回起動しない。suru_compile を読み込んだ forkserver から
     # プログラムごとに子を fork して、並べて動かす(#230)

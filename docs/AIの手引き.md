@@ -35,8 +35,8 @@ AI(Claude Code など)が「する」のプログラムを書いたり直した�
 
 ### このリポジトリ(suru 本体)の試験
 
-- Python 版: `python3 -m pytest tests/分野/test_ファイル.py`(変えたところに近いものから)。全部は `python3 -m pytest -n auto tests`(`pip install pytest-xdist` で CPU の数だけ並べて流す)
-- CI は PR で変わったファイルを見て、文書だけなら文書の試験だけを流します(`.github/workflows/test.yml`)
+- Python 版: `python3 -m pytest tests/分野/test_ファイル.py`(変えたところに近いものから)。全部は `python3 -m pytest -n auto --dist loadfile tests`(`pip install pytest-xdist` で CPU の数だけ並べて流す。同じファイルの試験は同じワーカーで流さないと、作るファイルを取り合って落ちる)。途中で何度も流すときは `-m "not slow"` で3秒以上かかる試験(`@pytest.mark.slow`)を飛ばせる(半分ほどの時間。CI では全部流す)
+- CI は PR で変わったファイルを見て、文書だけなら文書の試験だけを、試験のファイルだけならそのファイル(と、それを読み込む試験・`test_go_compiler`)だけを流します(`.github/workflows/test.yml`)
 - Go 版: `go test ./compiler/ ./cmd/...`
 - Python 版(`suru_lang/`。型検査は `suru_lang/check.py`、コンパイラは `suru_lang/compile.py`)を直したら、Go 版(`compiler/`)も同じに直します。`tests/parity/test_go_compiler.py` が、両方が同じ IR とエラーを出すかを確かめます。
 

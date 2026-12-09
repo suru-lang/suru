@@ -8,6 +8,7 @@
 # PR では、変わったファイルを見て要るものだけ流します(#230)。main への push では全部流します
 #   - 文書だけ(docs/・*.md)の変更: 文書の試験(test_readme・test_ai_guide・test_doc)だけ
 #   - Windows のジョブ: コンパイラ・実行時・lib/ など、共有ライブラリに関わるファイルが変わったときだけ
+#   - 試験のファイル(tests/分野/test_*.py)と文書だけの変更: Python 版は変わった試験のファイルだけ(1台で)
 name: 試験
 
 on:
@@ -35,6 +36,7 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       windows: ${{ steps.diff.outputs.windows }}
+      tests: ${{ steps.diff.outputs.tests }}
     steps:
       # PR では、取り出すのは base と PR をマージしたコミット。1つ目の親が base なので、2つあれば違いが分かる
       - uses: actions/checkout@v4
@@ -51,11 +53,19 @@ jobs:
           printf '%s\n' "$files"
           code=false
           windows=false
+          # 試験のファイルだけが変わったら、その名前を並べる(ほかのファイルが1つでも変われば空にして全部流す)
+          tests=""
+          only_tests=true
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
               docs/*|*.md) ;;
               *) code=true ;;
+            esac
+            case "$f" in
+              docs/*|*.md) ;;
+              tests/*/test_*.py) [ -f "$f" ] && tests="$tests $f" ;;
+              *) only_tests=false ;;
             esac
             case "$f" in
               compiler/*|runtime/*|cmd/*|lib/*|embed.go|go.mod|go.sum|suru.py|suru_lang/*|suru_compile.py|suru_check.py|\
@@ -65,7 +75,18 @@ jobs:
           done <<< "$files"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "windows=$windows" >> "$GITHUB_OUTPUT"
-          echo "コードの試験: $code・Windows: $windows" >> "$GITHUB_STEP_SUMMARY"
+          [ "$only_tests" = true ] || tests=""
+          if [ -n "$tests" ]; then
+            # 変わったファイルから import する試験も流す(test_udp を使う test_net_addr など)。
+            # test_go_compiler は全部の試験のファイルのプログラムを Go 版と比べるので、いつも流す
+            for f in $tests; do
+              b=$(basename "$f" .py)
+              tests="$tests $(grep -rlE "(from|import) $b( |$)" tests --include='test_*.py' | tr '\n' ' ')"
+            done
+            tests=$(printf '%s\n' $tests tests/parity/test_go_compiler.py | sort -u | tr '\n' ' ')
+          fi
+          echo "tests=${tests% }" >> "$GITHUB_OUTPUT"
+          echo "コードの試験: $code・Windows: $windows・試験のファイルだけ: ${tests:-(全部)}" >> "$GITHUB_STEP_SUMMARY"
 
   docs:
     name: 文書の試験
@@ -147,14 +168,21 @@ jobs:
           key: suru-cache-${{ runner.os }}-${{ hashFiles('lib/**', 'runtime/**', 'suru.py', 'suru_lang/**', 'suru_compile.py') }}
           restore-keys: suru-cache-${{ runner.os }}-
       - name: pytest
+        env:
+          TESTS: ${{ needs.changes.outputs.tests }}
         run: |
+          # 試験のファイルだけが変わった PR では、そのファイルだけを1台目で流す
+          if [ -n "$TESTS" ] && [ "${{ matrix.shard }}" != 1 ]; then
+            echo "試験のファイルだけの変更なので、1台目で流します"
+            exit 0
+          fi
           pip install pytest pytest-timeout pytest-xdist
           # Go 版の suruc は1回だけ作り、全部のワーカーで使う(tests/helpers.py の go_suruc、#298)
           go build -o "$RUNNER_TEMP/suruc" ./cmd/suruc
           export SURU_TEST_SURUC="$RUNNER_TEMP/suruc"
-          export SURU_TEST_SHARD="${{ matrix.shard }}/3"
+          [ -n "$TESTS" ] || export SURU_TEST_SHARD="${{ matrix.shard }}/3"
           # CPU の数だけ並べて流す。同じファイルの試験は同じワーカーで流し、作ったバイナリ(suruc など)を使い回す。止まったままの試験があれば、名前とスタックを出して止める
-          python3 -m pytest -n auto --dist loadfile --timeout=600 --durations=20 tests/
+          python3 -m pytest -n auto --dist loadfile --timeout=600 --durations=20 ${TESTS:-tests/}
 
   windows:
     name: Windows の共有ライブラリ

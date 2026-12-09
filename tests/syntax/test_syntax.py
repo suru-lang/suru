@@ -342,6 +342,7 @@ def check_same(dumper, tmp_path, lines: list[str]) -> list[str]:
     return py
 
 
+@pytest.mark.slow
 def test_式の構文木が同じ(dumper, tmp_path):
     py = check_same(dumper, tmp_path, EXPRS)
     assert len(py) == len(EXPRS)
