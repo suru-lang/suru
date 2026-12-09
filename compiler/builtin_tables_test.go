@@ -6,7 +6,7 @@ package compiler
 // 組み込み関数の一覧が合っているかの試験(#298 段階3)。
 // Go 版は、型の検査(check_builtins.go)と読み込みの検査(loadcheck.go)に組み込みの一覧を持っている。
 // 名前と助詞(と、省けるか)が実行時(runtime/suru_rt.c)の表と同じかを確かめる。
-// Python 版は tests/test_builtin_tables.py が同じ表と比べる。
+// Python 版は tests/parity/test_builtin_tables.py が同じ表と比べる。
 
 import (
 	"fmt"

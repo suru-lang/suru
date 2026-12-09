@@ -2,7 +2,7 @@
 
 AI(Claude Code など)が「する」のプログラムを書いたり直したりするときのための、1ファイルの手引きです。入れた する からは `suru --手引き`(Go 版なら `suruc --手引き`)で読めます。文法の要点、よくある間違いと直し方、検査・点検・試験の流し方をまとめています。くわしい決まりは [README_jp.md](../README_jp.md)(英語版は [README.md](../README.md))の「文法のまとめ」と「決めたこと」にあります。
 
-この手引きの ` ```suru ` のコード例は全部、型の検査が通ることを試験で確かめています(`tests/test_ai_guide.py`)。` ```suru-誤り ` の例は、検査でエラーになることを確かめています。
+この手引きの ` ```suru ` のコード例は全部、型の検査が通ることを試験で確かめています(`tests/docs/test_ai_guide.py`)。` ```suru-誤り ` の例は、検査でエラーになることを確かめています。
 
 ## 直すときの手順
 
@@ -35,10 +35,10 @@ AI(Claude Code など)が「する」のプログラムを書いたり直した�
 
 ### このリポジトリ(suru 本体)の試験
 
-- Python 版: `python3 -m pytest tests/test_ファイル.py`(変えたところに近いものから)。全部は `python3 -m pytest -n auto tests`(`pip install pytest-xdist` で CPU の数だけ並べて流す)
+- Python 版: `python3 -m pytest tests/分野/test_ファイル.py`(変えたところに近いものから)。全部は `python3 -m pytest -n auto tests`(`pip install pytest-xdist` で CPU の数だけ並べて流す)
 - CI は PR で変わったファイルを見て、文書だけなら文書の試験だけを流します(`.github/workflows/test.yml`)
 - Go 版: `go test ./compiler/ ./cmd/...`
-- Python 版(`suru_lang/`。型検査は `suru_lang/check.py`、コンパイラは `suru_lang/compile.py`)を直したら、Go 版(`compiler/`)も同じに直します。`tests/test_go_compiler.py` が、両方が同じ IR とエラーを出すかを確かめます。
+- Python 版(`suru_lang/`。型検査は `suru_lang/check.py`、コンパイラは `suru_lang/compile.py`)を直したら、Go 版(`compiler/`)も同じに直します。`tests/parity/test_go_compiler.py` が、両方が同じ IR とエラーを出すかを確かめます。
 
 ## 文法の要点
 

@@ -7,7 +7,7 @@
 
     python3 editors/vscode/make_grammar.py
 
-を実行して作り直します(tests/test_vscode_grammar.py が古いままだと失敗します)。
+を実行して作り直します(tests/tools/test_vscode_grammar.py が古いままだと失敗します)。
 """
 
 import json
