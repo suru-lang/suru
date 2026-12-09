@@ -81,7 +81,7 @@ func TestAnalyzeDocsOfImport(t *testing.T) {
 	}
 }
 
-// API ドキュメント(段階2)。tests/test_doc.py の API_SRC・API_MD と同じ
+// API ドキュメント(段階2)。tests/tools/test_doc.py の API_SRC・API_MD と同じ
 const apiSrc = `# 計算のライブラリです。
 
 # 数を2倍した値です。
@@ -149,7 +149,7 @@ func TestDocCommand(t *testing.T) {
 }
 
 // 文書を作るときは準クォートと導出を展開しない(clang のない Read the Docs でも作れる、#252)。
-// 「x とは 以下の【…】です」の x は文書に出て、展開の中だけの名前は出ない。tests/test_doc.py と同じ例
+// 「x とは 以下の【…】です」の x は文書に出て、展開の中だけの名前は出ない。tests/tools/test_doc.py と同じ例
 func TestDocumentDoesNotExpandQuasiQuotes(t *testing.T) {
 	dir := t.TempDir()
 	lib := "文字列 を 誤展開する は 文字列 の 成否\n本文 を 誤展開する とは 「動かしてはいけません」 の 失敗\n"

@@ -315,7 +315,7 @@ def subprocess_call(cmd: list[str]) -> int:
 
 
 def suruc_check(suruc: str, path: str, as_json: bool) -> bool:
-    """同梱の suruc で型を調べる(エラーの文と JSON は Python 版と同じ。tests/test_go_compiler.py が確かめる)"""
+    """同梱の suruc で型を調べる(エラーの文と JSON は Python 版と同じ。tests/parity/test_go_compiler.py が確かめる)"""
     import subprocess
 
     cmd = [suruc, "--検査"] + (["--json"] if as_json else []) + [path]

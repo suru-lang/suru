@@ -7,7 +7,7 @@
 # - `g が 群誤である` / `g を 群誤文にする`: whether it could not be read / the explanation
 # - `字句群 を 形群 で 字句式解析する`: reads a list of tokens as one expression and gives a 解 (解式 and 解読)
 # - `k が 解誤である` / `k を 解誤文にする`: whether it could not be read / the explanation
-# - `e を 式表示文にする`: a display for checking (tests/test_syntax.py compares it with the syntax tree of suru.py)
+# - `e を 式表示文にする`: a display for checking (tests/syntax/test_syntax.py compares it with the syntax tree of suru.py)
 #
 # Quasi-quotes (the token `準`) are not expanded but read as an expression named 「【道】」. A derivation (the token `導`) is also an expression, named 「会員の導出」.
 # As in suru.py, consecutive case-by-case definitions of a function are merged into one pattern match on the parameters, 「ただし」 is attached to the block of the previous definition and 「それから」 after the previous statement.
