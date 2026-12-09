@@ -30,29 +30,29 @@ def _fold_op(op: str, values: tuple, line: int, unit: Any) -> Any:
     return acc
 
 
-def _b_add(it: "Interpreter", a: dict, line: int) -> Any:
+def _add(it: "Interpreter", a: dict, line: int) -> Any:
     return _fold_op("+", _items(a[WO]) + (_items(a["に"]) if "に" in a else ()), line, 0)
 
 
-def _b_mul(it: "Interpreter", a: dict, line: int) -> Any:
+def _mul(it: "Interpreter", a: dict, line: int) -> Any:
     return _fold_op("*", _items(a[WO]) + (_items(a["に"]) if "に" in a else ()), line, 1)
 
 
-def _b_apply(it: "Interpreter", a: dict, line: int) -> Any:
+def _apply(it: "Interpreter", a: dict, line: int) -> Any:
     if "に" in a:
         return it.apply(a[WO], [a["に"]], line)
     return it.call(a[WO], {}, line)
 
 
-def _b_filter(it: "Interpreter", a: dict, line: int) -> Any:
+def _filter(it: "Interpreter", a: dict, line: int) -> Any:
     return tuple(x for x in need_list(a["から"], "「選別する」の「から」", line) if it.apply(a["で"], [x], line))
 
 
-def _b_map(it: "Interpreter", a: dict, line: int) -> Any:
+def _map(it: "Interpreter", a: dict, line: int) -> Any:
     return tuple(it.apply(a["で"], [x], line) for x in need_list(a[WO], "「写像する」の「を」", line))
 
 
-def _b_fold(it: "Interpreter", a: dict, line: int) -> Any:
+def _fold(it: "Interpreter", a: dict, line: int) -> Any:
     fn = a["で"]
     acc = a["から"]
     two = sum(1 for _, req in it.slots_of(fn, line) if req) >= 2
@@ -133,8 +133,8 @@ BUILTINS = [
     Builtin("数値にする", [(WO, True)], to_number),
     Builtin("絶対値にする", [(WO, True)], lambda it, a, line: abs(need_num(a[WO], line))),
     # a と b と c を 加算する / x を y に 加算する
-    Builtin("加算する", [(WO, True), ("に", False)], _b_add),
-    Builtin("乗算する", [(WO, True), ("に", False)], _b_mul),
+    Builtin("加算する", [(WO, True), ("に", False)], _add),
+    Builtin("乗算する", [(WO, True), ("に", False)], _mul),
     # a から b を 減算する
     Builtin("減算する", [("から", True), (WO, True)], lambda it, a, line: apply_op("-", a["から"], a[WO], line)),
     # a を b で 除算する
@@ -143,8 +143,8 @@ BUILTINS = [
     Builtin("追加する", [(WO, True), ("に", True)], lambda it, a, line: need_list(a["に"], "「追加する」の「に」", line) + (a[WO],)),
     Builtin("挿入する", [(WO, True), ("に", True)], lambda it, a, line: (a[WO],) + need_list(a["に"], "「挿入する」の「に」", line)),
     # 関数 を 値 に 適用する
-    Builtin("適用する", [(WO, True), ("に", False)], _b_apply),
+    Builtin("適用する", [(WO, True), ("に", False)], _apply),
     # リスト から 関数 で 選別する / リスト を 関数 で 写像する / リスト を 初期値 から 関数 で 畳み込みする
-    Builtin("選別する", [("から", True), ("で", True)], _b_filter),
-    Builtin("畳み込みする", [(WO, True), ("から", True), ("で", True)], _b_fold),
+    Builtin("選別する", [("から", True), ("で", True)], _filter),
+    Builtin("畳み込みする", [(WO, True), ("から", True), ("で", True)], _fold),
 ]

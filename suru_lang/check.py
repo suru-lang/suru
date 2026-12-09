@@ -2155,40 +2155,40 @@ BUILTIN_PARTS: dict = {}  # 名前 → {助詞: 必須か}(試験で実装と表
 
 
 @builtin("表示する", {WO: True})
-def _t_show(c, a, line):
+def _type_show(c, a, line):
     return act(TVar())
 
 
 @builtin("続表示する", {WO: True})
-def _t_show_cont(c, a, line):
+def _type_show_cont(c, a, line):
     return act(TVar())
 
 
 @builtin("入力する", {WO: False})
-def _t_input(c, a, line):
+def _type_input(c, a, line):
     return act(STR)
 
 
 @builtin("実行する", {WO: True})
-def _t_run(c, a, line):
+def _type_run(c, a, line):
     r = TVar()
     _need(c, a, WO, lst(act(r)), line, "実行する")
     return act(lst(r))
 
 
 @builtin("数値にする", {WO: True})
-def _t_number(c, a, line):
+def _type_number(c, a, line):
     c.need_kind(a[WO], ("文字列", "数"), line, "「数値にする」の「を」は文字列")
     return NUM
 
 
 @builtin("絶対値にする", {WO: True})
-def _t_abs(c, a, line):
+def _type_abs(c, a, line):
     _need(c, a, WO, NUM, line, "絶対値にする")
     return NUM
 
 
-def _t_sum(name):
+def _type_sum(name):
     def typer(c, a, line):
         if "に" in a:
             _need(c, a, WO, NUM, line, name)
@@ -2201,25 +2201,25 @@ def _t_sum(name):
     return typer
 
 
-builtin("加算する", {WO: True, "に": False})(_t_sum("加算する"))
-builtin("乗算する", {WO: True, "に": False})(_t_sum("乗算する"))
+builtin("加算する", {WO: True, "に": False})(_type_sum("加算する"))
+builtin("乗算する", {WO: True, "に": False})(_type_sum("乗算する"))
 
 
 @builtin("減算する", {"から": True, WO: True})
-def _t_sub(c, a, line):
+def _type_sub(c, a, line):
     _need(c, a, "から", NUM, line, "減算する")
     _need(c, a, WO, NUM, line, "減算する")
     return NUM
 
 
 @builtin("除算する", {WO: True, "で": True})
-def _t_div(c, a, line):
+def _type_div(c, a, line):
     _need(c, a, WO, NUM, line, "除算する")
     _need(c, a, "で", NUM, line, "除算する")
     return NUM
 
 
-def _t_cons(name):
+def _type_cons(name):
     def typer(c, a, line):
         _need(c, a, "に", lst(a[WO]), line, name)
         return a["に"]
@@ -2227,17 +2227,17 @@ def _t_cons(name):
     return typer
 
 
-builtin("追加する", {WO: True, "に": True})(_t_cons("追加する"))
-builtin("挿入する", {WO: True, "に": True})(_t_cons("挿入する"))
+builtin("追加する", {WO: True, "に": True})(_type_cons("追加する"))
+builtin("挿入する", {WO: True, "に": True})(_type_cons("挿入する"))
 
 
 @builtin("適用する", {WO: True, "に": False})
-def _t_apply(c, a, line):
+def _type_apply(c, a, line):
     return c.apply(a[WO], [a["に"]] if "に" in a else [], line, "「適用する」の「を」")
 
 
 @builtin("選別する", {"から": True, "で": True})
-def _t_filter(c, a, line):
+def _type_filter(c, a, line):
     elem = TVar()
     _need(c, a, "から", lst(elem), line, "選別する")
     r = c.apply(a["で"], [elem], line, "「選別する」の「で」")
@@ -2246,7 +2246,7 @@ def _t_filter(c, a, line):
 
 
 @builtin("畳み込みする", {WO: True, "から": True, "で": True})
-def _t_fold(c, a, line):
+def _type_fold(c, a, line):
     elem = TVar()
     acc = a["から"]
     _need(c, a, WO, lst(elem), line, "畳み込みする")
@@ -2265,7 +2265,7 @@ def _t_fold(c, a, line):
 
 
 @builtin(MAP, {WO: True, "で": True})
-def _t_map(c, a, line):
+def _type_map(c, a, line):
     elem = TVar()
     c.monad_elem(a[WO], elem, c.env)
     r = c.apply(a["で"], [elem], line, "「写像する」の「で」")
@@ -2276,12 +2276,12 @@ def _t_map(c, a, line):
 
 
 @builtin(TO_STRING, {WO: True})
-def _t_to_string(c, a, line):
+def _type_to_string(c, a, line):
     return STR
 
 
 @builtin(BIND, {WO: True, "で": True})
-def _t_chain(c, a, line):
+def _type_chain(c, a, line):
     elem = TVar()
     c.monad_elem(a[WO], elem, c.env)
     k = c.apply(a["で"], [elem], line, "「連鎖する」の「で」")
@@ -2289,7 +2289,7 @@ def _t_chain(c, a, line):
 
 
 @builtin(UNIT, {WO: True})
-def _t_unit(c, a, line):
+def _type_unit(c, a, line):
     return PureVar(a[WO])
 
 
@@ -2381,36 +2381,36 @@ for _n in ("ビット積にする", "ビット和にする", "排他的論理和
 _simple("ビット反転する", [(WO, NUM)], NUM)
 _simple("バイト列排他和にする", [(WO, BYTES), ("で", BYTES)], BYTES)
 @prim("直列化する", {WO: True}, lambda: TFun([(WO, TVar())], BYTES))
-def _t_serialize(c, a, line):
+def _type_serialize(c, a, line):
     return BYTES
 
 
 @prim("復元する", {WO: True}, lambda: TFun([(WO, BYTES)], TVar()))
-def _t_deserialize(c, a, line):
+def _type_deserialize(c, a, line):
     _need(c, a, WO, BYTES, line, "復元する")
     return TVar()
 
 
-def _t_fixed_ser():
+def _type_fixed_ser():
     x = TVar()
     return TFun([(WO, x), ("で", x)], BYTES)
 
 
-@prim("固定直列化する", {WO: True, "で": True}, _t_fixed_ser)
-def _t_fixed_serialize(c, a, line):
+@prim("固定直列化する", {WO: True, "で": True}, _type_fixed_ser)
+def _type_fixed_serialize(c, a, line):
     x = TVar()
     _need(c, a, WO, x, line, "固定直列化する")
     _need(c, a, "で", x, line, "固定直列化する")
     return BYTES
 
 
-def _t_fixed_de():
+def _type_fixed_de():
     x = TVar()
     return TFun([(WO, BYTES), ("で", x)], x)
 
 
-@prim("固定復元する", {WO: True, "で": True}, _t_fixed_de)
-def _t_fixed_deserialize(c, a, line):
+@prim("固定復元する", {WO: True, "で": True}, _type_fixed_de)
+def _type_fixed_deserialize(c, a, line):
     x = TVar()
     _need(c, a, WO, BYTES, line, "固定復元する")
     _need(c, a, "で", x, line, "固定復元する")
@@ -2464,19 +2464,19 @@ _simple("呼出場所取得する", [], act(STR))
 
 
 @prim("終了する", {WO: True}, lambda: TFun([(WO, NUM)], act(TVar())))
-def _t_exit(c, a, line):
+def _type_exit(c, a, line):
     _need(c, a, WO, NUM, line, "終了する")
     return act(TVar())
 
 
 @prim("失敗する", {WO: True}, lambda: TFun([(WO, STR)], act(TVar())))
-def _t_fail(c, a, line):
+def _type_fail(c, a, line):
     _need(c, a, WO, STR, line, "失敗する")
     return act(TVar())
 
 
 @prim("中断する", {WO: True}, lambda: TFun([(WO, STR)], TVar()))
-def _t_abort(c, a, line):
+def _type_abort(c, a, line):
     _need(c, a, WO, STR, line, "中断する")
     return TVar()
 
@@ -2487,7 +2487,7 @@ def _result_t(a: Any, e: Any) -> TCon:
 
 @prim("失敗説明する", {WO: True, "で": True},
       lambda: (lambda a, e: TFun([(WO, _result_t(a, e)), ("で", STR)], _result_t(a, e)))(TVar(), TVar()))
-def _t_explain(c, a, line):
+def _type_explain(c, a, line):
     r = _result_t(TVar(), TVar())
     _need(c, a, WO, r, line, "失敗説明する")
     _need(c, a, "で", STR, line, "失敗説明する")
@@ -2495,24 +2495,24 @@ def _t_explain(c, a, line):
 
 
 @prim("失敗詳細にする", {WO: True}, lambda: TFun([(WO, _result_t(TVar(), TVar()))], STR))
-def _t_detail(c, a, line):
+def _type_detail(c, a, line):
     _need(c, a, WO, _result_t(TVar(), TVar()), line, "失敗詳細にする")
     return STR
 
 
 @prim("入力確認する", {WO: False}, lambda: TFun([], act(TCon("有無", (STR,)))))
-def _t_input_check(c, a, line):
+def _type_input_check(c, a, line):
     return act(TCon("有無", (STR,)))
 
 
 @prim("数値確認する", {WO: True}, lambda: TFun([(WO, STR)], _result_t(NUM, STR)))
-def _t_numcheck(c, a, line):
+def _type_numcheck(c, a, line):
     _need(c, a, WO, STR, line, "数値確認する")
     return _result_t(NUM, STR)
 
 
 @prim("試算する", {WO: True}, lambda: (lambda a: TFun([(WO, TFun([], a))], _result_t(a, STR)))(TVar()))
-def _t_calc_try(c, a, line):
+def _type_calc_try(c, a, line):
     r = TVar()
     if WO in a:
         c.unify_or(a[WO], TFun([], r), line,
@@ -2521,7 +2521,7 @@ def _t_calc_try(c, a, line):
 
 
 @prim("試行する", {WO: True, "で": False}, lambda: (lambda x: TFun([(WO, act(x)), ("で", act(x))], act(x)))(TVar()))
-def _t_try(c, a, line):
+def _type_try(c, a, line):
     x = TVar()
     _need(c, a, WO, act(x), line, "試行する")
     if "で" not in a:
@@ -2529,7 +2529,7 @@ def _t_try(c, a, line):
     _need(c, a, "で", act(x), line, "試行する")
     return act(x)
 @prim("後始末実行する", {WO: True, "で": True}, lambda: (lambda x: TFun([(WO, act(x)), ("で", act(TVar()))], act(x)))(TVar()))
-def _t_finally(c, a, line):
+def _type_finally(c, a, line):
     x = TVar()
     _need(c, a, WO, act(x), line, "後始末実行する")
     _need(c, a, "で", act(TVar()), line, "後始末実行する")
@@ -2537,7 +2537,7 @@ def _t_finally(c, a, line):
 
 
 # 通信(「通信」の組み込み)。待受口と接続は番号
-def _t_listen(name: str):
+def _type_listen(name: str):
     """「ポート を アドレス に 待受開始する」(「に」は省ける)"""
     @prim(name, {WO: True, "に": False}, lambda: TFun([(WO, NUM)], act(NUM)))
     def fn(c, a, line):
@@ -2547,7 +2547,7 @@ def _t_listen(name: str):
         return act(NUM)
 
 
-_t_listen("待受開始する")
+_type_listen("待受開始する")
 _simple("接続受付する", [("から", NUM)], act(NUM))
 _simple("接続する", [("に", STR), ("で", NUM)], act(NUM))
 _simple("期限付き接続する", [("に", STR), ("で", NUM), (WO, NUM)], act(NUM))
@@ -2558,7 +2558,7 @@ _simple("送信する", [(WO, STR), ("へ", NUM)], act(NUM))
 _simple("バイト列送信する", [(WO, BYTES), ("へ", NUM)], act(NUM))
 _simple("切断する", [(WO, NUM)], act(NUM))
 _simple("待機時間設定する", [(WO, NUM), ("で", NUM)], act(NUM))
-_t_listen("UDP開始する")
+_type_listen("UDP開始する")
 _simple("ポート取得する", [(WO, NUM)], act(NUM))
 _simple("記述子取得する", [(WO, NUM)], act(NUM))
 _simple("相手アドレス取得する", [(WO, NUM)], act(STR))
@@ -2575,14 +2575,14 @@ def _thread(t: Any) -> TCon:
 
 
 @prim("並行開始する", {WO: True}, lambda: (lambda x: TFun([(WO, act(x))], act(_thread(x))))(TVar()))
-def _t_spawn(c, a, line):
+def _type_spawn(c, a, line):
     x = TVar()
     _need(c, a, WO, act(x), line, "並行開始する")
     return act(_thread(x))
 
 
 @prim("合流する", {WO: True}, lambda: (lambda x: TFun([(WO, _thread(x))], act(x)))(TVar()))
-def _t_join(c, a, line):
+def _type_join(c, a, line):
     x = TVar()
     _need(c, a, WO, _thread(x), line, "合流する")
     return act(x)
@@ -2590,7 +2590,7 @@ def _t_join(c, a, line):
 
 @prim("並列写像する", {WO: True, "で": True},
       lambda: (lambda x, y: TFun([(WO, lst(x)), ("で", TFun([(WO, x)], y))], lst(y)))(TVar(), TVar()))
-def _t_pmap(c, a, line):
+def _type_pmap(c, a, line):
     elem = TVar()
     _need(c, a, WO, lst(elem), line, "並列写像する")
     return lst(c.apply(a["で"], [elem], line, "「並列写像する」の「で」"))
@@ -2647,7 +2647,7 @@ _chan_prim("箱書込する", lambda x: [(WO, x), ("へ", _box(x))], lambda x: a
 
 @prim("箱更新する", {WO: True, "で": True},
       lambda: (lambda x: TFun([(WO, _box(x)), ("で", TFun([(WO, x)], x))], act(x)))(TVar()))
-def _t_box_update(c, a, line):
+def _type_box_update(c, a, line):
     x = TVar()
     _need(c, a, WO, _box(x), line, "箱更新する")
     r = c.apply(a["で"], [x], line, "「箱更新する」の「で」")
@@ -2657,7 +2657,7 @@ def _t_box_update(c, a, line):
 
 @prim("通路処理する", {WO: True, "で": True},
       lambda: (lambda x, y: TFun([(WO, _chan(x)), ("で", TFun([(WO, x)], act(y)))], act(NUM)))(TVar(), TVar()))
-def _t_chan_each(c, a, line):
+def _type_chan_each(c, a, line):
     x = TVar()
     _need(c, a, WO, _chan(x), line, "通路処理する")
     r = c.apply(a["で"], [x], line, "「通路処理する」の「で」")
@@ -2671,7 +2671,7 @@ def _seq_fun():
 
 
 @prim("逆順にする", {WO: True}, _seq_fun)
-def _t_reverse(c, a, line):
+def _type_reverse(c, a, line):
     c.need_kind(a[WO], ("文字列", "リスト"), line, "「逆順にする」の「を」は文字列かリスト")
     return a[WO]
 
@@ -2682,7 +2682,7 @@ def _sort_fun():
 
 
 @prim("整列する", {WO: True}, _sort_fun)
-def _t_sort(c, a, line):
+def _type_sort(c, a, line):
     c.need_kind(a[WO], ("リスト",), line, "「整列する」の「を」はリスト")
     elem = TVar()
     _need(c, a, WO, lst(elem), line, "整列する")
@@ -2696,7 +2696,7 @@ def _sort_by_fun():
 
 
 @prim("基準整列する", {WO: True, "で": True}, _sort_by_fun)
-def _t_sort_by(c, a, line):
+def _type_sort_by(c, a, line):
     c.need_kind(a[WO], ("リスト",), line, "「基準整列する」の「を」はリスト")
     elem = TVar()
     _need(c, a, WO, lst(elem), line, "基準整列する")
@@ -2727,7 +2727,7 @@ def _item(c, seq, item, line, name, part):
 
 
 @prim("番目取得する", {"から": True, WO: True}, lambda: (lambda e: TFun([("から", lst(e)), (WO, NUM)], e))(TVar()))
-def _t_nth(c, a, line):
+def _type_nth(c, a, line):
     _need(c, a, WO, NUM, line, "番目取得する")
     item = TVar()
     _item(c, a["から"], item, line, "番目取得する", "から")
@@ -2735,7 +2735,7 @@ def _t_nth(c, a, line):
 
 
 @prim("含有である", {GA: True, WO: True}, lambda: (lambda e: TFun([(GA, lst(e)), (WO, e)], BOOL))(TVar()))
-def _t_contains(c, a, line):
+def _type_contains(c, a, line):
     _item(c, a[GA], a[WO], line, "含有である", "が")
     return BOOL
 
