@@ -29,7 +29,7 @@ from typing import Any
 from .paths import data_path
 from .errors import JSON_FLAGS, LIBRARY_SRCS, SuruError, file_of, position_text, error_json, format_error, in_library, is_user_pos
 from .lexer import DENAI, HOLE, KW_IKA_EXPORT, KW_KATSU, KW_MATAHA, MODULE_SEP, RESULT, SURU, WO, is_predicate
-from .nodes import BinOp, Block, Call, Chain, Construct, Define, Do, Each, Export, Extern, Field, If, Import, Lambda, ListLit, Match, NamedConstruct, Neg, Not, Num, PBind, PCtor, PNamed, PSeq, PValue, ParseContext, Prop, Ref, Run, Str, TOP_LEVEL_ONLY, TraitDecl, TraitImpl, Update, Var
+from .nodes import BinOp, Block, Call, Chain, Construct, Define, Do, Each, Export, Extern, Field, If, Import, Lambda, ListLit, Match, NamedConstruct, Neg, Not, Num, PBind, PCtor, PNamed, PSeq, PValue, ParseContext, Prop, Ref, Run, Str, TOP_LEVEL_ONLY, TraitDecl, TraitImpl, Update, Var, visit_method
 from .parser import drop_tests, parse_program
 from .loader import C_STRUCT_FFI, first_line_of
 from .builtins.ffi import pkgconfig_libdir
@@ -433,10 +433,10 @@ class Compiler:
     # --- 式 ---
 
     def emit(self, node: Any, sc: Scope, fg: FnGen) -> str:
-        m = getattr(self, "emit_" + type(node).__name__, None)
+        m = visit_method(type(self), "emit_", node)
         if m is None:
             raise CompileError(f"この書き方はまだコンパイルできません({type(node).__name__})")
-        return m(node, sc, fg)
+        return m(self, node, sc, fg)
 
     def emit_Num(self, node: Num, sc: Scope, fg: FnGen) -> str:
         v = node.value

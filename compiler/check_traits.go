@@ -21,7 +21,7 @@ func (t *traitInfo) method(name string) ([]Param, bool) {
 	return nil, false
 }
 
-func (c *Checker) post(k *Constraint, env *TEnv) {
+func (c *Checker) addConstraint(k *Constraint, env *TEnv) {
 	c.pending = append(c.pending, k)
 	c.solve(env)
 }
@@ -62,15 +62,15 @@ func (c *Checker) discharge(k *Constraint, env *TEnv) bool {
 			r := prune(k.T)
 			switch k.Op {
 			case "bind":
-				result = c.onBind(r, k, env)
+				result = c.solveBind(r, k, env)
 			case "map":
-				result = c.onMap(r, k, env)
+				result = c.solveMap(r, k, env)
 			case "wrap":
-				result = c.onWrap(r, k, env)
+				result = c.solveWrap(r, k, env)
 			case "flatten":
-				result = c.onFlatten(r, k, env)
+				result = c.solveFlatten(r, k, env)
 			case "item":
-				result = c.onItem(r, k, env)
+				result = c.solveItem(r, k, env)
 			}
 		})
 		if m != nil {

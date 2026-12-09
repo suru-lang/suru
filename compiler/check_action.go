@@ -52,7 +52,7 @@ func (c *Checker) monadElem(m, elem Type, env *TEnv) {
 
 func (c *Checker) bind(m, elem, k Type, line Pos, message string, env *TEnv) Type {
 	out := newTVar()
-	c.post(&Constraint{T: m, Line: line, Message: message, Op: "bind", Extra: []Type{elem, k, out}}, env)
+	c.addConstraint(&Constraint{T: m, Line: line, Message: message, Op: "bind", Extra: []Type{elem, k, out}}, env)
 	return out
 }
 
@@ -60,7 +60,7 @@ func (c *Checker) notMonad(m Type, k *Constraint) {
 	c.fail(k.Line, strings.ReplaceAll(k.Message, "{t}", show1(m)))
 }
 
-func (c *Checker) onBind(m Type, k *Constraint, env *TEnv) bool {
+func (c *Checker) solveBind(m Type, k *Constraint, env *TEnv) bool {
 	elem, kk, out := k.Extra[0], k.Extra[1], k.Extra[2]
 	if mv, ok := m.(*TVar); ok && mv.Pure {
 		c.unify(elem, mv.C)
@@ -123,7 +123,7 @@ func (c *Checker) useImpl(impl Type, m, elem, k, out Type, method string, line P
 	})
 }
 
-func (c *Checker) onItem(t Type, k *Constraint, env *TEnv) bool {
+func (c *Checker) solveItem(t Type, k *Constraint, env *TEnv) bool {
 	item := k.Extra[0]
 	tc, ok := t.(*TCon)
 	if ok && tc.Name == "文字列" {
@@ -140,7 +140,7 @@ func (c *Checker) onItem(t Type, k *Constraint, env *TEnv) bool {
 	return true
 }
 
-func (c *Checker) onFlatten(kt Type, k *Constraint, env *TEnv) bool {
+func (c *Checker) solveFlatten(kt Type, k *Constraint, env *TEnv) bool {
 	b := k.Extra[0]
 	if kv, ok := kt.(*TVar); ok && kv.Pure {
 		c.unify(b, kv.C)
@@ -152,7 +152,7 @@ func (c *Checker) onFlatten(kt Type, k *Constraint, env *TEnv) bool {
 	return true
 }
 
-func (c *Checker) onMap(m Type, k *Constraint, env *TEnv) bool {
+func (c *Checker) solveMap(m Type, k *Constraint, env *TEnv) bool {
 	elem, r, out := k.Extra[0], k.Extra[1], k.Extra[2]
 	if mv, ok := m.(*TVar); ok && mv.Pure {
 		c.unify(elem, mv.C)
@@ -182,7 +182,7 @@ func (c *Checker) onMap(m Type, k *Constraint, env *TEnv) bool {
 	return false
 }
 
-func (c *Checker) onWrap(v Type, k *Constraint, env *TEnv) bool {
+func (c *Checker) solveWrap(v Type, k *Constraint, env *TEnv) bool {
 	out := k.Extra[0]
 	isM := false
 	if vv, ok := v.(*TVar); ok && vv.Pure {
@@ -199,7 +199,7 @@ func (c *Checker) onWrap(v Type, k *Constraint, env *TEnv) bool {
 	return true
 }
 
-func (c *Checker) doType(stmts []Node, i int, env *TEnv, line Pos) Type {
+func (c *Checker) inferDo(stmts []Node, i int, env *TEnv, line Pos) Type {
 	s := stmts[i]
 	for _, r := range collectRuns(s, nil) {
 		key := runKey(r)
@@ -214,7 +214,7 @@ func (c *Checker) doType(stmts []Node, i int, env *TEnv, line Pos) Type {
 		c.monadElem(m, elem, env)
 		local := newTEnv(env)
 		local.set(key, Type(elem))
-		k := c.doType(stmts, i, local, line)
+		k := c.inferDo(stmts, i, local, line)
 		name := ""
 		if call, ok := r.Call.(*Call); ok {
 			name = call.Name
@@ -228,7 +228,7 @@ func (c *Checker) doType(stmts []Node, i int, env *TEnv, line Pos) Type {
 		if i+1 == len(stmts) {
 			return newTVar()
 		}
-		return c.doType(stmts, i+1, local, line)
+		return c.inferDo(stmts, i+1, local, line)
 	}
 	v := c.infer(s, env)
 	sl := firstLine(s)
@@ -238,10 +238,10 @@ func (c *Checker) doType(stmts []Node, i int, env *TEnv, line Pos) Type {
 	c.checkActionList(v, sl)
 	if i+1 == len(stmts) {
 		out := newTVar()
-		c.post(&Constraint{T: v, Line: sl, Op: "wrap", Extra: []Type{out}}, env)
+		c.addConstraint(&Constraint{T: v, Line: sl, Op: "wrap", Extra: []Type{out}}, env)
 		return out
 	}
-	k := c.doType(stmts, i+1, env, line)
+	k := c.inferDo(stmts, i+1, env, line)
 	return c.bind(v, newTVar(), k, sl, "手順の途中の文の値({t})は動作ではありません", env)
 }
 
@@ -465,7 +465,7 @@ func (c *Checker) doUnwrapType(stmts []Node, i int, env *TEnv, line Pos, r *Run,
 	}
 	local := newTEnv(env)
 	local.set(key, c.unwrapType(value, top.t, r.Call, r.Line))
-	k := c.doType(stmts, i, local, line)
+	k := c.inferDo(stmts, i, local, line)
 	if isAct {
 		return c.bind(m, value, k, r.Line, "{t}は動作ではありません", env)
 	}

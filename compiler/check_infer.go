@@ -170,7 +170,7 @@ func (c *Checker) infer(node Node, env *TEnv) Type {
 	case *Do:
 		ex := &exitCtx{kind: "手順", t: newTVar()}
 		c.exits = append(c.exits, ex)
-		t := c.doType(n.Statements, 0, newTEnv(env), n.Line)
+		t := c.inferDo(n.Statements, 0, newTEnv(env), n.Line)
 		c.exits = c.exits[:len(c.exits)-1]
 		if ex.used {
 			c.unifyOr(t, act(ex.t), n.Line, func(sa, sb string) string {
@@ -364,7 +364,7 @@ func (c *Checker) inferCall(n *Call, env *TEnv) Type {
 		l := lifted[idx]
 		if idx == len(lifted)-1 {
 			out := newTVar()
-			c.post(&Constraint{T: l.m, Line: l.line, Message: "{t}は性質「" + Mappable + "」を持っていません(「の 結果」が使えません)",
+			c.addConstraint(&Constraint{T: l.m, Line: l.line, Message: "{t}は性質「" + Mappable + "」を持っていません(「の 結果」が使えません)",
 				Op: "map", Extra: []Type{l.elem, result, out}}, env)
 			result = out
 		} else {
@@ -489,12 +489,12 @@ func (c *Checker) callFun(name string, t *TFun, args typedArgs, line Pos) Type {
 		if !ok {
 			c.fail(line, "「"+name+"」には「"+p.Part+"」の引数が必要です")
 		}
-		c.arg(at, p.T, line, name, p.Part)
+		c.checkArg(at, p.T, line, name, p.Part)
 	}
 	return t.Result
 }
 
-func (c *Checker) arg(actual, expected Type, line Pos, name, part string) {
+func (c *Checker) checkArg(actual, expected Type, line Pos, name, part string) {
 	c.unifyOr(actual, expected, line, func(sa, sb string) string {
 		return "「" + name + "」の「" + part + "」には" + sb + "が必要ですが、" + sa + "が渡されています"
 	})
@@ -541,7 +541,7 @@ func (c *Checker) inferRef(n *Ref, env *TEnv) Type {
 		if !ok {
 			c.fail(n.Line, "「"+n.Name+"」は「"+g.part+"」の引数を受け取りません")
 		}
-		c.arg(g.t, pt, n.Line, n.Name, g.part)
+		c.checkArg(g.t, pt, n.Line, n.Name, g.part)
 	}
 	var rest []TParam
 	for _, p := range f.Params {

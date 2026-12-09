@@ -28,6 +28,7 @@ from .paths import PRELUDE_PATH
 from .errors import SuruError, module_error
 from .lexer import GA, HOLE, KW_KATSU, KW_MATAHA, MODULE_SEP, RESULT, SURU, WO, is_predicate
 from .nodes import (
+    visit_method,
     BinOp, Block, Call, Chain, Construct, Define, Do, Each, Field, If, Import, Lambda, ListLit, Match, Module, NamedConstruct, Neg, Not, Num, PBind, PCtor, PNamed, PSeq, PValue, ParseContext, Prop, Ref, Run, Sequel, Str, TOP_LEVEL_ONLY, TraitDecl, TraitImpl, TypeFun, TypeName, TypeSig, TypeVarName, Update, Var,
 )
 from .parser import TUPLE_TYPE, parse_program
@@ -734,7 +735,7 @@ class Checker:
 
     # --- エラー ---------------------------------------------------------
 
-    def err(self, message: str, line: Any) -> SuruError:
+    def error_at(self, message: str, line: Any) -> SuruError:
         return SuruError(message, line or self.line)
 
     def unify(self, a: Any, b: Any) -> None:
@@ -754,7 +755,7 @@ class Checker:
             sa, sb = show(a, b)
             note = ("(受け取る関数は、助詞を付けて呼ばれるので、残りの引数の助詞もそろえてください)"
                     if isinstance(e, ParticleMismatch) else "")
-            raise self.err(message(sa, sb) + note, line) from None
+            raise self.error_at(message(sa, sb) + note, line) from None
 
     def expect(self, actual: Any, expected: Any, line: Any, what: str) -> None:
         self.unify_or(
@@ -980,7 +981,7 @@ class Checker:
                     _pure_deferred.remove(item)
                     progress = True
 
-    def post(self, c: Constraint, env: TEnv) -> None:
+    def add_constraint(self, c: Constraint, env: TEnv) -> None:
         self.pending.append(c)
         self.solve(env)
 
@@ -1005,18 +1006,18 @@ class Checker:
     def discharge(self, c: Constraint, env: TEnv) -> bool:
         if c.op:
             try:
-                return getattr(self, "on_" + c.op)(prune(c.t), c, env)
+                return getattr(self, "solve_" + c.op)(prune(c.t), c, env)
             except Mismatch:
-                raise self.err(f"動作の結果の型が合いません({show(c.t)[0]})", c.line) from None
+                raise self.error_at(f"動作の結果の型が合いません({show(c.t)[0]})", c.line) from None
         r = prune(c.t)
         name = r.name if isinstance(r, TCon) else "関数"
         if not c.trait:
             if name not in c.kinds:
-                raise self.err(f"{c.message}です({show(r)[0]}になっています)", c.line)
+                raise self.error_at(f"{c.message}です({show(r)[0]}になっています)", c.line)
             return True
         methods = self.impls.get((c.trait, name))
         if methods is None:
-            raise self.err(f"{show(r)[0]}は性質「{c.trait}」を持っていません(「{c.method}」が使えません)", c.line)
+            raise self.error_at(f"{show(r)[0]}は性質「{c.trait}」を持っていません(「{c.method}」が使えません)", c.line)
         if c.method in methods:
             key = impl_key(c.trait, name, c.method)
         elif c.method in self.traits[c.trait]["defaults"]:
@@ -1068,20 +1069,20 @@ class Checker:
             if not isinstance(s, TypeSig):
                 continue
             if s.name in sigs:
-                raise self.err(f"「{s.name}」の型が2回宣言されています", s.line)
+                raise self.error_at(f"「{s.name}」の型が2回宣言されています", s.line)
             if s.name in self.method_trait:
-                raise self.err(f"「{s.name}」は性質の関数なので、型は性質の宣言で決まります", s.line)
+                raise self.error_at(f"「{s.name}」は性質の関数なので、型は性質の宣言で決まります", s.line)
             d = names.get(s.name)
             if d is None:
-                raise self.err(f"「{s.name}」の型を宣言していますが、一番外にその定義がありません", s.line)
+                raise self.error_at(f"「{s.name}」の型を宣言していますが、一番外にその定義がありません", s.line)
             if (s.params is not None) != d.is_function:
                 what = "関数" if d.is_function else "値"
-                raise self.err(f"「{s.name}」は{what}なので、型の宣言の書き方が違います", s.line)
+                raise self.error_at(f"「{s.name}」は{what}なので、型の宣言の書き方が違います", s.line)
             if s.params is not None:
                 want = sorted(p for p, _ in d.params)
                 got = sorted(p for p, _ in s.params)
                 if want != got:
-                    raise self.err(
+                    raise self.error_at(
                         f"「{s.name}」の型の宣言の助詞({'・'.join(got) or 'なし'})が定義の助詞({'・'.join(want) or 'なし'})と違います",
                         s.line)
             sigs[s.name] = s
@@ -1121,9 +1122,9 @@ class Checker:
         keys = [k for k in self.shapes.keys[te.name] if k not in self.shapes.recursive]
         if len(args) > len(keys):
             if te.name in self.shapes.declared_vars:
-                raise self.err(f"「{te.name}」がとる型の引数は{len(keys)}個です"
+                raise self.error_at(f"「{te.name}」がとる型の引数は{len(keys)}個です"
                                f"(フィールドの型に書いた{'・'.join(self.shapes.declared_vars[te.name]) or '甲・乙 …'})", line)
-            raise self.err(f"「{te.name}」がとる型の引数は{len(keys)}個です(フィールド: {'・'.join(f for _, f in keys)})", line)
+            raise self.error_at(f"「{te.name}」がとる型の引数は{len(keys)}個です(フィールド: {'・'.join(f for _, f in keys)})", line)
         for k, a in zip(keys, args):
             self.unify_or(self.field_type(inst, k), a, line,
                           lambda sa, sb, k=k: f"「{te.name}」の「{k[1].lstrip(TVAR_KEY)}」は{sa}なので、{sb}にはできません")
@@ -1144,10 +1145,10 @@ class Checker:
         for name, v in tvars.items():
             r = prune(v)
             if not isinstance(r, TVar) or isinstance(r, PureVar):
-                raise self.err(f"「{sig.name}」の型の宣言の「{name}」は、定義では{show(r)[0]}に決まります"
+                raise self.error_at(f"「{sig.name}」の型の宣言の「{name}」は、定義では{show(r)[0]}に決まります"
                                "(どんな型でもよいときだけ甲・乙 … を使います)", sig.line)
             if r in seen:
-                raise self.err(f"「{sig.name}」の型の宣言の「{seen[r]}」と「{name}」は、定義では同じ型になります", sig.line)
+                raise self.error_at(f"「{sig.name}」の型の宣言の「{seen[r]}」と「{name}」は、定義では同じ型になります", sig.line)
             seen[r] = name
 
     def function_head(self, d: Define, env: TEnv, mono: Any = None, declared: Any = None) -> tuple:
@@ -1204,10 +1205,10 @@ class Checker:
         line = _line(node)
         if line:
             self.line = line
-        method = getattr(self, "infer_" + type(node).__name__, None)
+        method = visit_method(type(self), "infer_", node)
         if method is None:
             return TVar()  # 調べない式
-        return method(node, env)
+        return method(self, node, env)
 
     def infer_Num(self, node: Num, env: TEnv) -> Any:
         if isinstance(node.value, bool):
@@ -1293,12 +1294,12 @@ class Checker:
         op = node.op
         for x in (a, b):
             if _is_action(x):
-                raise self.err(
+                raise self.error_at(
                     f"「{op}」の{'左' if x is a else '右'}が動作({show(x)[0]})です。動作の結果で計算するときは"
                     "「…してから」か「… の 結果 を …」を使ってください", node.line)
         hint = decimal_op_hint(op, a, b)
         if hint:
-            raise self.err(hint, node.line)
+            raise self.error_at(hint, node.line)
         if op in (KW_KATSU, KW_MATAHA):
             self.expect(a, BOOL, node.line, f"「{op}」の左")
             self.expect(b, BOOL, node.line, f"「{op}」の右")
@@ -1383,9 +1384,9 @@ class Checker:
         """関数の本体の中の「した 中身」(手順の文の中のものは do_type で扱う)"""
         top = self.exits[-1] if self.exits else ("なし",)
         if top[0] == "手順":
-            raise self.err("「した 中身」は手順の文の中では条件分岐の枝の中に書けません(そこを「手順（…）」で囲みます)", node.line)
+            raise self.error_at("「した 中身」は手順の文の中では条件分岐の枝の中に書けません(そこを「手順（…）」で囲みます)", node.line)
         if top[0] != "関数":
-            raise self.err("「した 中身」の失敗を返す先がありません(成否か有無を返す関数か手順の中で使ってください)", node.line)
+            raise self.error_at("「した 中身」の失敗を返す先がありません(成否か有無を返す関数か手順の中で使ってください)", node.line)
         return self.unwrap_type(self.infer(node.call, env), top[1], node.call, node.line)
 
     # --- 呼び出し ---------------------------------------------------------
@@ -1426,7 +1427,7 @@ class Checker:
             m, elem, ln = lifted[idx]
             if idx == len(lifted) - 1:
                 out = TVar()
-                self.post(Constraint(m, ln, message=f"{{t}}は性質「{MAPPABLE}」を持っていません(「の 結果」が使えません)",
+                self.add_constraint(Constraint(m, ln, message=f"{{t}}は性質「{MAPPABLE}」を持っていません(「の 結果」が使えません)",
                                      op="map", extra=(elem, result, out)), env)
                 result = out
             else:
@@ -1460,11 +1461,11 @@ class Checker:
         ctor = self.ctor_hint(name)
         m = env.hidden_in(name)
         if m is not None:
-            raise self.err(f"「{name}」は定義されていません(「{m}」で非公開とされています){'。' + ctor if ctor else ''}", line)
+            raise self.error_at(f"「{name}」は定義されていません(「{m}」で非公開とされています){'。' + ctor if ctor else ''}", line)
         if ctor:
-            raise self.err(f"「{name}」は定義されていません({ctor})", line)
+            raise self.error_at(f"「{name}」は定義されていません({ctor})", line)
         self.check_hidden(name, env, line)
-        e = self.err(f"「{display_name(name)}」は定義されていません{unknown_hint(name, env, self)}", line)
+        e = self.error_at(f"「{display_name(name)}」は定義されていません{unknown_hint(name, env, self)}", line)
         e.fixes = unknown_fixes(name, env, self)
         return e
 
@@ -1480,20 +1481,20 @@ class Checker:
         (分からない名前はふつう実行時にエラーになるが、非公開の名前は動かす前に知らせる #118)"""
         m = env.hidden_in(name)
         if m is not None:
-            raise self.err(f"「{name}」は定義されていません(「{m}」で非公開とされています)", line)
+            raise self.error_at(f"「{name}」は定義されていません(「{m}」で非公開とされています)", line)
 
     def call_fun(self, name: str, t: TFun, args: dict, line: Any) -> Any:
         params = dict(t.params)
         for p in args:
             if p not in params:
-                raise self.err(f"「{name}」は「{p}」の引数を受け取りません", line)
+                raise self.error_at(f"「{name}」は「{p}」の引数を受け取りません", line)
         for p, pt in t.params:
             if p not in args:
-                raise self.err(f"「{name}」には「{p}」の引数が必要です", line)
-            self.arg(args[p], pt, line, name, p)
+                raise self.error_at(f"「{name}」には「{p}」の引数が必要です", line)
+            self.check_arg(args[p], pt, line, name, p)
         return t.result
 
-    def arg(self, actual: Any, expected: Any, line: Any, name: str, part: str) -> None:
+    def check_arg(self, actual: Any, expected: Any, line: Any, name: str, part: str) -> None:
         self.unify_or(
             actual, expected, line,
             lambda sa, sb: f"「{name}」の「{part}」には{sb}が必要ですが、{sa}が渡されています",
@@ -1523,8 +1524,8 @@ class Checker:
         params = dict(t.params)
         for p, at in given.items():
             if p not in params:
-                raise self.err(f"「{node.name}」は「{p}」の引数を受け取りません", node.line)
-            self.arg(at, params[p], node.line, node.name, p)
+                raise self.error_at(f"「{node.name}」は「{p}」の引数を受け取りません", node.line)
+            self.check_arg(at, params[p], node.line, node.name, p)
         return TFun([(p, x) for p, x in t.params if p not in given], t.result, t.real)
 
     def apply(self, fn: Any, values: list, line: Any, what: str) -> Any:
@@ -1535,9 +1536,9 @@ class Checker:
             self.unify(t, TFun([(WO, v) for v in values], r))
             return r
         if not isinstance(t, TFun):
-            raise self.err(f"{what}には関数が必要ですが、{show(t)[0]}になっています", line)
+            raise self.error_at(f"{what}には関数が必要ですが、{show(t)[0]}になっています", line)
         if len(values) > len(t.params):
-            raise self.err(f"{what}の関数{show(t)[0]}に渡す値が多すぎます", line)
+            raise self.error_at(f"{what}の関数{show(t)[0]}に渡す値が多すぎます", line)
         for (p, pt), v in zip(t.params, values):
             self.unify_or(v, pt, line, lambda sa, sb: f"{what}の関数は{sb}を受け取りますが、{sa}が渡されます")
         rest = t.params[len(values):]
@@ -1585,11 +1586,11 @@ class Checker:
         if isinstance(r, TCon):
             if r.name not in types or not self.shapes.is_user(r):
                 if name == RESULT and (r.name in MONADS or (MONAD, r.name) in self.impls):
-                    raise self.err("「の 結果」は「入力 の 結果 を 数値にする」のように呼び出しの引数に書いてください", line)
-                raise self.err(f"{show(r)[0]}には「{name}」というフィールドがありません", line)
+                    raise self.error_at("「の 結果」は「入力 の 結果 を 数値にする」のように呼び出しの引数に書いてください", line)
+                raise self.error_at(f"{show(r)[0]}には「{name}」というフィールドがありません", line)
             return self.field_type(r, (r.name, name))
         if isinstance(r, PureVar) and name == RESULT:
-            raise self.err("「の 結果」は「入力 の 結果 を 数値にする」のように呼び出しの引数に書いてください", line)
+            raise self.error_at("「の 結果」は「入力 の 結果 を 数値にする」のように呼び出しの引数に書いてください", line)
         if len(types) == 1:
             self.expect(t, self.fresh_type(types.pop()), line, f"「の {name}」の前")
             return self.field_of(t, name, line)
@@ -1604,7 +1605,7 @@ class Checker:
             self.expect(items[0], lst(elem), node.line, f"「{node.ctor}」に渡す値")
             items = [elem] * len(fields)
         if len(items) != len(fields):
-            raise self.err(f"「{node.ctor}」には{len(fields)}個の値が必要です(渡されたのは{len(items)}個)", node.line)
+            raise self.error_at(f"「{node.ctor}」には{len(fields)}個の値が必要です(渡されたのは{len(items)}個)", node.line)
         result = self.ctor_type(node.ctor)
         for f, t in zip(fields, items):
             self.unify_or(
@@ -1617,7 +1618,7 @@ class Checker:
         result = self.ctor_type(node.ctor)
         for f, e in node.fields:
             if f not in self.ctx.ctors[node.ctor][1]:
-                raise self.err(f"「{node.ctor}」には「{f}」というフィールドがありません", node.line)
+                raise self.error_at(f"「{node.ctor}」には「{f}」というフィールドがありません", node.line)
             self.unify_or(
                 self.infer(e, env), self.ctor_field(result, node.ctor, f), node.line,
                 lambda sa, sb, f=f: f"「{node.ctor}」の「{f}」は{sb}ですが、{sa}が渡されています",
@@ -1732,13 +1733,13 @@ class Checker:
     def bind(self, m: Any, elem: Any, k: Any, line: Any, message: str, env: TEnv) -> Any:
         """m を行い、結果(elem)を続き(値 k)に渡したものの型"""
         out = TVar()
-        self.post(Constraint(m, line, message=message, op="bind", extra=(elem, k, out)), env)
+        self.add_constraint(Constraint(m, line, message=message, op="bind", extra=(elem, k, out)), env)
         return out
 
     def not_monad(self, m: Any, c: Constraint) -> SuruError:
-        return self.err(c.message.format(t=show(m)[0]), c.line)
+        return self.error_at(c.message.format(t=show(m)[0]), c.line)
 
-    def on_bind(self, m: Any, c: Constraint, env: TEnv) -> bool:
+    def solve_bind(self, m: Any, c: Constraint, env: TEnv) -> bool:
         elem, k, out = c.extra
         if isinstance(m, PureVar):  # 何もしない動作: 続きの値がそのまま全体の値
             self.unify(elem, m.c)
@@ -1781,7 +1782,7 @@ class Checker:
                           lambda sa, sb: f"「{method}」({tname}の実装)の「で」には{sb}が必要ですが、{sa}が渡されています")
         self.unify_or(out, impl.result, line, lambda sa, sb: f"「{method}」({tname}の実装)の値の型が合いません({sa} と {sb})")
 
-    def on_item(self, t: Any, c: Constraint, env: TEnv) -> bool:
+    def solve_item(self, t: Any, c: Constraint, env: TEnv) -> bool:
         """文字列かリストの要素: 文字列なら文字列(1文字)、リストなら要素の型"""
         (item,) = c.extra
         if isinstance(t, TCon) and t.name == "文字列":
@@ -1789,10 +1790,10 @@ class Checker:
         elif isinstance(t, TCon) and t.name == "リスト":
             self.unify_or(item, t.args[0], c.line, lambda sa, sb: f"{c.message}の要素には{sb}が必要ですが、{sa}になっています")
         else:
-            raise self.err(f"{c.message}の「{c.method}」は文字列かリストです({show(t)[0]}になっています)", c.line)
+            raise self.error_at(f"{c.message}の「{c.method}」は文字列かリストです({show(t)[0]}になっています)", c.line)
         return True
 
-    def on_flatten(self, k: Any, c: Constraint, env: TEnv) -> bool:
+    def solve_flatten(self, k: Any, c: Constraint, env: TEnv) -> bool:
         """動作の続きが返した値: 動作ならそれも行い、その結果が全体の結果になる"""
         (b,) = c.extra
         if isinstance(k, PureVar):
@@ -1803,7 +1804,7 @@ class Checker:
             self.unify(b, k)
         return True
 
-    def on_map(self, m: Any, c: Constraint, env: TEnv) -> bool:
+    def solve_map(self, m: Any, c: Constraint, env: TEnv) -> bool:
         elem, r, out = c.extra
         if isinstance(m, PureVar):
             self.unify(elem, m.c)
@@ -1824,7 +1825,7 @@ class Checker:
             return True
         raise self.not_monad(m, c)
 
-    def on_wrap(self, v: Any, c: Constraint, env: TEnv) -> bool:
+    def solve_wrap(self, v: Any, c: Constraint, env: TEnv) -> bool:
         """手順の最後の値: 動作でなければ、何もしない動作にする"""
         (out,) = c.extra
         if isinstance(v, PureVar) or (isinstance(v, TCon) and (v.name in MONADS or (MONAD, v.name) in self.impls)):
@@ -1838,7 +1839,7 @@ class Checker:
         if t is None and node.unwrap:
             return self.infer_Run_unwrap(node, env)
         if t is None:
-            raise self.err(
+            raise self.error_at(
                 "「した 結果」は手順の文の中で使ってください(関数の本体や条件分岐の枝の中では、そこを「手順（…）」で囲みます)",
                 node.line,
             )
@@ -1862,7 +1863,7 @@ class Checker:
         target, used = TVar(), []
         self.exits.append(("手順", target, used))
         try:
-            t = self.do_type(node.statements, 0, TEnv(env), node.line)
+            t = self.infer_do(node.statements, 0, TEnv(env), node.line)
         finally:
             self.exits.pop()
         if used:
@@ -1874,7 +1875,7 @@ class Checker:
                           "(動作でない連鎖には「手順」を使ってください)")
         return t
 
-    def do_type(self, stmts: list, i: int, env: TEnv, line: Any) -> Any:
+    def infer_do(self, stmts: list, i: int, env: TEnv, line: Any) -> Any:
         """手順の i 番目からの型。「した 結果」は連鎖に、途中の文は「それから」になる"""
         s = stmts[i]
         for r in collect_runs(s, []):
@@ -1888,7 +1889,7 @@ class Checker:
             self.monad_elem(m, elem, env)
             local = TEnv(env)
             local.vars[key] = elem
-            k = self.do_type(stmts, i, local, line)
+            k = self.infer_do(stmts, i, local, line)
             name = getattr(r.call, "name", "")
             name = name[: -len(SURU)] if name.endswith(SURU) else name
             return self.bind(m, elem, k, r.line, f"「{name}した 結果」: {{t}}は動作ではありません", env)
@@ -1897,14 +1898,14 @@ class Checker:
             self.check_stored_action(s, local, stmts[i + 1:])
             if i + 1 == len(stmts):
                 return TVar()
-            return self.do_type(stmts, i + 1, local, line)
+            return self.infer_do(stmts, i + 1, local, line)
         v = self.infer(s, env)
         self.check_action_list(v, first_line(s) or line)
         if i + 1 == len(stmts):
             out = TVar()
-            self.post(Constraint(v, first_line(s) or line, op="wrap", extra=(out,)), env)
+            self.add_constraint(Constraint(v, first_line(s) or line, op="wrap", extra=(out,)), env)
             return out
-        k = self.do_type(stmts, i + 1, env, line)
+        k = self.infer_do(stmts, i + 1, env, line)
         return self.bind(v, TVar(), k, first_line(s) or line, "手順の途中の文の値({t})は動作ではありません", env)
 
     def check_stored_action(self, d: Define, env: TEnv, rest: list) -> None:
@@ -1918,7 +1919,7 @@ class Checker:
             return
         hit = find_stored(d.name, rest, self.ctx)
         if hit is not None:
-            raise self.err(stored_action_message(d.name, hit[0], hit[1], first_call_name(d.body)), d.line)
+            raise self.error_at(stored_action_message(d.name, hit[0], hit[1], first_call_name(d.body)), d.line)
 
     def check_action_list(self, t: Any, line: Any) -> None:
         """手順の文の値が動作のリストなら、行われないのでエラーにする(#151)"""
@@ -1926,7 +1927,7 @@ class Checker:
         if isinstance(r, TCon) and r.name == "リスト" and r.args:
             e = prune(r.args[0])
             if isinstance(e, TCon) and e.name == "動作":
-                raise self.err(ACTION_LIST_MESSAGE, line)
+                raise self.error_at(ACTION_LIST_MESSAGE, line)
 
     def do_unwrap_type(self, stmts: list, i: int, env: TEnv, line: Any, r: Run, key: str) -> Any:
         """手順の文の中の「した 中身」: 動作なら行ってから、その結果(成否・有無)の中の値を使う"""
@@ -1938,7 +1939,7 @@ class Checker:
         value = pm.args[0] if is_act else m
         local = TEnv(env)
         local.vars[key] = self.unwrap_type(value, top[1], r.call, r.line)
-        k = self.do_type(stmts, i, local, line)
+        k = self.infer_do(stmts, i, local, line)
         if is_act:
             return self.bind(m, value, k, r.line, "{t}は動作ではありません", env)
         return k
@@ -2124,16 +2125,16 @@ def prune_is_record(t: Any) -> bool:
 
 def _need(c: Checker, args: dict, p: str, t: Any, line: Any, name: str) -> None:
     if p in args:
-        c.arg(args[p], t, line, name, p)
+        c.check_arg(args[p], t, line, name, p)
 
 
 def _check_parts(name: str, args: dict, allowed: dict, line: Any, c: Checker) -> None:
     for p in args:
         if p not in allowed:
-            raise c.err(f"「{name}」は「{p}」の引数を受け取りません", line)
+            raise c.error_at(f"「{name}」は「{p}」の引数を受け取りません", line)
     for p, required in allowed.items():
         if required and p not in args:
-            raise c.err(f"「{name}」には「{p}」の引数が必要です", line)
+            raise c.error_at(f"「{name}」には「{p}」の引数が必要です", line)
 
 
 def builtin(name: str, parts: dict):
@@ -2269,7 +2270,7 @@ def _t_map(c, a, line):
     c.monad_elem(a[WO], elem, c.env)
     r = c.apply(a["で"], [elem], line, "「写像する」の「で」")
     out = TVar()
-    c.post(Constraint(a[WO], line, message=f"「写像する」の「を」の{{t}}は性質「{MAPPABLE}」を持っていません",
+    c.add_constraint(Constraint(a[WO], line, message=f"「写像する」の「を」の{{t}}は性質「{MAPPABLE}」を持っていません",
                       op="map", extra=(elem, r, out)), c.env)
     return out
 
@@ -2722,7 +2723,7 @@ _slice("先頭削除する")
 
 
 def _item(c, seq, item, line, name, part):
-    c.post(Constraint(seq, line, message=f"「{name}」", method=part, op="item", extra=(item,)), c.env)
+    c.add_constraint(Constraint(seq, line, message=f"「{name}」", method=part, op="item", extra=(item,)), c.env)
 
 
 @prim("番目取得する", {"から": True, WO: True}, lambda: (lambda e: TFun([("から", lst(e)), (WO, NUM)], e))(TVar()))
