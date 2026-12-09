@@ -72,7 +72,7 @@ jobs:
       - name: テスト
         run: |
           pip install pytest
-          python3 -m pytest -q tests/interp/test_suru.py tests/check/test_check.py tests/compile/test_compile.py tests/parity/test_go_compiler.py
+          python3 -m pytest -q tests/interp/test_basics.py tests/interp/test_punctuation.py tests/interp/test_types_patterns.py tests/interp/test_actions.py tests/interp/test_definitions.py tests/interp/test_modules_std.py tests/check/test_check.py tests/compile/test_compile.py tests/parity/test_go_compiler.py
           go test ./...
 
   python:

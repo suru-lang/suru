@@ -19,9 +19,9 @@ pytestmark = pytest.mark.skipif(shutil.which("go") is None, reason="go があり
 
 
 def programs() -> list[str]:
-    """tests/ の下の test_*.py に書いた、する のプログラム(日本語を含む文字列)"""
+    """tests/ の下の test_*.py と suru_programs.py に書いた、する のプログラム(日本語を含む文字列)"""
     seen: dict[str, None] = {}
-    for f in sorted((ROOT / "tests").rglob("test_*.py")):
+    for f in sorted((ROOT / "tests").rglob("test_*.py")) + [ROOT / "tests" / "suru_programs.py"]:
         for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 s = node.value
@@ -100,7 +100,7 @@ def test_テストのプログラムで同じIRとエラー(suruc, tmp_path):
 
 
 def test_2つのファイルにある型と同じ名前の変数で同じIR(suruc, tmp_path):
-    from test_suru import TYPE_A, TYPE_B, TYPE_VARS
+    from suru_programs import TYPE_A, TYPE_B, TYPE_VARS
 
     (tmp_path / "甲.suru").write_text(TYPE_A, encoding="utf-8")
     (tmp_path / "乙.suru").write_text(TYPE_B, encoding="utf-8")
