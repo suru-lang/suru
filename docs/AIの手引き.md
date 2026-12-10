@@ -35,6 +35,8 @@ AI(Claude Code など)が「する」のプログラムを書いたり直した�
 
 ### このリポジトリ(suru 本体)の試験
 
+処理系のどこに何があるか(Python 版と Go 版の対応、組み込み関数を足す場所、試験のフォルダー、名前の決まり)は、リポジトリの `docs/処理系の地図.md` にあります。
+
 - Python 版: `python3 -m pytest tests/分野/test_ファイル.py`(変えたところに近いものから)。全部は `python3 -m pytest -n auto --dist loadfile tests`(`pip install pytest-xdist` で CPU の数だけ並べて流す。同じファイルの試験は同じワーカーで流さないと、作るファイルを取り合って落ちる)。途中で何度も流すときは `-m "not slow"` で3秒以上かかる試験(`@pytest.mark.slow`)を飛ばせる(半分ほどの時間。CI では全部流す)
 - CI は PR で変わったファイルを見て、文書だけなら文書の試験だけを、試験のファイルだけならそのファイル(と、それを読み込む試験・`test_go_compiler`)だけを流します(`.github/workflows/test.yml`)
 - Go 版: `go test ./compiler/ ./cmd/...`
