@@ -95,6 +95,7 @@ def test_same_errors_with_real_suruc(tmp_path, suruc):
 
 
 @pytest.mark.skipif(shutil.which("go") is None or shutil.which("clang") is None, reason="go か clang がありません")
+@pytest.mark.slow
 def test_same_lint_with_real_suruc(tmp_path, suruc):
     """suru --点検 は同梱の suruc に任せても、知らせと終了コードが同じ(#250)"""
     exe = suruc
@@ -130,6 +131,7 @@ def _runs(cache: pathlib.Path) -> list[str]:
 
 
 @needs_go_cc
+@pytest.mark.slow
 def test_runs_compiled_and_caches(tmp_path, real_suruc):
     cache = tmp_path / "cache"
     env = {"SURU_SURUC": str(real_suruc), "XDG_CACHE_HOME": str(cache)}

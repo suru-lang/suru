@@ -53,6 +53,7 @@ def run(kind: str, tmp_path: pathlib.Path, *args: str) -> subprocess.CompletedPr
 
 
 @pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.slow
 def test_空白を整える(kind, tmp_path):
     f = tmp_path / "a.suru"
     f.write_text(MESSY, encoding="utf-8")

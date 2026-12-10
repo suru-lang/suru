@@ -369,6 +369,7 @@ def test_試行するはインタプリタと同じ(tmp_path):
     assert compiled(src, tmp_path).stderr.count("空のリストに「先頭」はありません") == 2
 
 
+@pytest.mark.slow
 def test_HTTPのサーバーは失敗しても何も送らない相手がいても止まらない(tmp_path):
     import socket
     import time
@@ -394,6 +395,7 @@ def test_HTTPのサーバーは失敗しても何も送らない相手がいて�
     assert "通信に失敗しました" in p.communicate()[1]
 
 
+@pytest.mark.slow
 def test_HTTPのサーバーは1万件続けて答える(tmp_path):
     import http.client
 

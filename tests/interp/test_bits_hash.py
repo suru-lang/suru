@@ -150,6 +150,7 @@ def wait_listen(proc: subprocess.Popen) -> None:
 
 
 @pytest.mark.parametrize("compiled", [False, True], ids=["インタプリタ", "バイナリ"])
+@pytest.mark.slow
 def test_待機時間設定する(compiled, tmp_path):
     port = free_port()
     src = tmp_path / "srv.suru"

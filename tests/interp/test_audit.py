@@ -6,6 +6,8 @@ import pathlib
 import subprocess
 import sys
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
@@ -55,6 +57,7 @@ def run(source: str, d: pathlib.Path, compiled: bool):
     return subprocess.run([str(exe)], capture_output=True, text=True, encoding="utf-8", timeout=120)
 
 
+@pytest.mark.slow
 def test_監査(tmp_path):
     modes = [False] + ([True] if suru_compile.find_cc() is not None else [])
     for compiled in modes:
@@ -144,6 +147,7 @@ def test_鍵付監査(tmp_path):
             assert hmac_hex("秘密の鍵", body) == h
 
 
+@pytest.mark.slow
 def test_日別監査(tmp_path):
     modes = [False] + ([True] if suru_compile.find_cc() is not None else [])
     for compiled in modes:

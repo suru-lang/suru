@@ -5,6 +5,8 @@ import pathlib
 import subprocess
 import sys
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
@@ -147,6 +149,7 @@ def run_both(source: str, tmp_path: pathlib.Path):
     return out
 
 
+@pytest.mark.slow
 def test_十進と金額(tmp_path):
     for r in run_both(DECIMAL, tmp_path):
         assert r.returncode == 0, r.stderr
@@ -218,12 +221,14 @@ MORE_OUT = """{"番号":1,"額":1234.50,"品":"茶"}
 """
 
 
+@pytest.mark.slow
 def test_JSONと桁あふれと桁の上限(tmp_path):
     for r in run_both(MORE, tmp_path):
         assert r.returncode == 0, r.stderr
         assert r.stdout == MORE_OUT
 
 
+@pytest.mark.slow
 def test_十進の等号を点検で知らせる(tmp_path):
     (tmp_path / "a.suru").write_text("""「十進」 を 読み込んで 使う
 

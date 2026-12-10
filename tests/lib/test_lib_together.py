@@ -4,6 +4,8 @@ import pathlib
 import subprocess
 import sys
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 # 字句・点検は linter のためのもので、ほかのライブラリと「部分」などの名前が同じ。
@@ -11,6 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 SKIP = {"字句", "点検", "環境"}
 
 
+@pytest.mark.slow
 def test_全部読み込んで使う(tmp_path):
     names = sorted(p.stem for p in (ROOT / "lib").glob("*.suru") if p.stem not in SKIP)
     src = tmp_path / "prog.suru"
@@ -20,6 +23,7 @@ def test_全部読み込んで使う(tmp_path):
     assert r.stdout == "2\n"
 
 
+@pytest.mark.slow
 def test_全部読み込んでコンパイルできる(tmp_path):
     # 同じ C の関数を、別のファイルが違う型で宣言していると組めない(#120: プロセス と ファイル の fread)
     names = sorted(p.stem for p in (ROOT / "lib").glob("*.suru"))

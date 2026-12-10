@@ -3,6 +3,8 @@
 import pathlib
 import sys
 
+import pytest
+
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from suru import ParseContext, doc_comments, parse_program  # noqa: E402
@@ -51,6 +53,7 @@ def test_head_comment_is_not_a_description():
     assert doc_comments(src, parse_program(src)) == ("ファイルの説明", {})
 
 
+@pytest.mark.slow
 def test_library_files():
     """標準ライブラリのファイルが全部読める(説明の付いた定義があるものを1つ確かめる)"""
     for path in sorted(LIB.glob("*.suru")):
@@ -68,7 +71,6 @@ import re  # noqa: E402
 import shutil  # noqa: E402
 import subprocess  # noqa: E402
 
-import pytest  # noqa: E402
 
 from suru import doc_markdown, document, document_file, private_names  # noqa: E402
 
@@ -168,6 +170,7 @@ def test_doc_command_syntax_error(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("go") is None, reason="go がありません")
+@pytest.mark.slow
 def test_go_version_gives_the_same_documents(tmp_path, suruc):
     """Go 版(suruc --文書)と Python 版が、lib/ の全部のファイルで同じ JSON と Markdown を出す"""
     exe = suruc
@@ -223,6 +226,7 @@ def _outside_code(text: str) -> str:
     return "".join(out)
 
 
+@pytest.mark.slow
 def test_library_descriptions_are_in_english():
     """lib/ の説明は英語で書く(名前などの日本語は `…` か 「…」 に入れる)。ひらがながあれば日本語の文が残っている"""
     japanese = []

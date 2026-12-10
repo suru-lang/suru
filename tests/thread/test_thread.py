@@ -377,6 +377,7 @@ def test_同時に動くスレッドとGC(tmp_path, kind):
 
 
 @pytest.mark.skipif("binary" not in KINDS or (os.cpu_count() or 1) < 2, reason="clang と2つ以上のコアが必要")
+@pytest.mark.slow
 def test_並列写像は速くなる(tmp_path):
     def once(cmd: list) -> float:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)

@@ -227,6 +227,7 @@ def run_lint(kind: str, tmp_path: pathlib.Path, *paths: str, fresh_cache: bool =
 
 
 @pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.slow
 def test_知らせと終了コード(kind, tmp_path):
     (tmp_path / "bad.suru").write_text(BAD, encoding="utf-8")
     (tmp_path / "polite.suru").write_text(POLITE, encoding="utf-8")
@@ -242,6 +243,7 @@ def test_知らせと終了コード(kind, tmp_path):
 
 
 @pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.slow
 def test_定義と使用(kind, tmp_path):
     (tmp_path / "型.suru").write_text(TYPES, encoding="utf-8")
     (tmp_path / "defs.suru").write_text(DEFS, encoding="utf-8")
@@ -389,6 +391,7 @@ def test_型の宣言の関数の型は無名関数でない(kind, tmp_path):
 
 
 @pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.slow
 def test_構文木の規則(kind, tmp_path):
     (tmp_path / "型.suru").write_text(TYPES, encoding="utf-8")
     (tmp_path / "syntax.suru").write_text(SYNTAX, encoding="utf-8")
@@ -401,6 +404,7 @@ def test_構文木の規則(kind, tmp_path):
     assert "不要な括弧" not in r.stdout and "自分との比較" not in r.stdout
 
 
+@pytest.mark.slow
 def test_例とライブラリは知らせなし(tmp_path):
     files = sorted(str(p) for p in (ROOT / "examples").glob("*.suru")) + sorted(str(p) for p in (ROOT / "lib").glob("*.suru"))
     files += sorted(str(p) for p in (ROOT / "examples" / "通信").glob("*.suru"))

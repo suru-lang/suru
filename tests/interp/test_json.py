@@ -4,6 +4,8 @@ import pathlib
 import subprocess
 import sys
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
@@ -43,6 +45,7 @@ def test_JSON(tmp_path):
         assert "JSON を読めません(閉じていない『[』か『{』があります)" in r.stderr
 
 
+@pytest.mark.slow
 def test_長いJSON(tmp_path):
     for r in run_both(LONG, tmp_path):
         assert r.returncode == 0, r.stderr
