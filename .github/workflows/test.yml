@@ -6,7 +6,7 @@
 # lib/ の する で書いた試験(suru --試験 lib/)は、言語の仕様が落ち着くまで CI では流しません(#230)
 # pytest は3台の実行機に分け(tests/conftest.py の SURU_TEST_SHARD、#298)、それぞれ pytest-xdist で CPU の数だけ並べて流します(#230)
 # PR では、変わったファイルを見て要るものだけ流します(#230)。main への push では全部流します
-#   - 文書だけ(docs/・*.md)の変更: 文書の試験(test_readme・test_ai_guide・test_doc)だけ
+#   - 文書だけ(docs/・*.md)の変更: 文書の試験(tests/docs/ と test_doc)だけ
 #   - Windows のジョブ: コンパイラ・実行時・lib/ など、共有ライブラリに関わるファイルが変わったときだけ
 #   - 試験のファイル(tests/分野/test_*.py)と文書だけの変更: Python 版は変わった試験のファイルだけ(1台で)
 name: 試験
@@ -103,7 +103,7 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
       - run: |
           pip install pytest
-          python3 -m pytest tests/docs/test_readme.py tests/docs/test_ai_guide.py tests/tools/test_doc.py
+          python3 -m pytest tests/docs/ tests/tools/test_doc.py
 
   go:
     name: Go 版

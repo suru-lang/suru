@@ -1,0 +1,17 @@
+# git blame で飛ばすコミット: 中身を変えずにファイルを移した・分けた・名前を変えただけのもの(#298)
+# 使うとき: git config blame.ignoreRevsFile .git-blame-ignore-revs(GitHub の blame の画面は自動で読みます)
+
+# 段階4・5: suru.py を suru_lang/ に分ける
+abf8a5b297a715a340f8fef8148794922763096a
+# 段階6: suru_check.py・suru_compile.py を suru_lang/ に移す
+7b777ae1fab89e9dd0d3f69643350a9a590ca02b
+# 段階7: Go 版の大きなファイルを分ける
+3a16063e02b4a7461db5f683076c1a7154afe286
+# 段階8a・8b・8d・8e: 名前を変える
+ed1a94b960a956b8a76cbbd935c0ee5a69bcc089
+5171b166a334ea06254aaa74d6cfdb501cdb954b
+adc59da7ea70f11d286b791ee64a80d2a1157108
+a48fb53b918bc9d978775f7437dfc65e9f93de41
+# 段階10a・10b: 試験をフォルダーに分ける・test_suru.py を分ける
+72bde82a8367b422bf85542db8d9692bcf3cffb0
+b846d100e0a2c5beebb18cf6a251069c8787e8bb
