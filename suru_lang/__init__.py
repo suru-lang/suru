@@ -10,4 +10,4 @@
 suru.py は、ここの名前をまとめて出し直す入口です(`python3 suru.py`・`import suru`・`suru` コマンド)。
 """
 
-__version__ = "0.16.0"
+__version__ = "0.17.0"
