@@ -4,6 +4,26 @@
 
 Changes to Suru itself (`suru`, `suruc`, `suru-ls`, `kumu` and the bundled `lib/`). Versions before 0.7.0 are listed on [GitHub Releases](https://github.com/suru-lang/suru/releases). The VS Code extension has its own version.
 
+## 0.17.0
+
+### New
+
+1. **Compile inside the browser.** `cmd/suru-wasm` is the Go compiler built as WebAssembly: a page calls `suruCompile(source, name)` and gets LLVM IR (or the errors as JSON), then makes a WASI program with clang running in WebAssembly. The site's compile page uses it (README "Compiling inside the browser", #290).
+2. **Audit logs with a key and one file a day.** 「監査」 gets `鍵付監査記録する` and `鍵付監査ファイル検証する`, which chain the lines with HMAC-SHA256 so that rewriting the whole file is found too, and `日別監査記録する` and `日別監査検証する`, which write one file a day that carries the last hash of the day before. The key `「」` is plain SHA-256, so old logs still check (README "Audit logs", #294).
+
+### Changed
+
+1. **The interpreter is split into the `suru_lang` package and is about 30% faster.** `suru.py`, `suru_check.py` and `suru_compile.py` are now thin entry points, and `import suru` works as before. Names that other modules use lost their leading `_` (for example `suru._FFI_LIBS` is now `suru_lang.builtins.ffi.FFI_LIBS`); code that changed those names from outside has to use the new ones. Behaviour is the same; walking the tree by node type made the interpreter about 30% faster (#298, #299–#312).
+2. **Homebrew shows the clang hint only when clang is missing** (#289).
+
+### Fixed
+
+1. **Steps in a 「もし」 branch closed with 以上です are fully processed.** Constructors of a loaded file, `部品内の …` names, 基本 (成否・有無) and quasi-quotes used only inside such a step block now work (#288).
+2. **`数` arguments of C functions on wasm32.** `--対象 browser` apps that used 時間, files or C functions crashed with `unreachable`; `数` is now passed as 32 bits there (#290).
+3. **A compiled program could be ended by a signal it had accepted.** A SIGTERM that arrived just after start went to the waiting thread before it blocked signals; now signals are blocked before the program thread starts (#311).
+
+The VS Code extension is 0.17.0 (no changes of its own; it goes with Suru 0.17.0).
+
 ## 0.16.0
 
 ### New
